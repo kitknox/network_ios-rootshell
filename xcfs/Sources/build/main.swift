@@ -1,8 +1,8 @@
 // use it from root folder:
 // `swift run --package-path xcfs build`
 
+import FMake
 import Foundation
-import FMake 
 
 OutputLevel.default = .error
 
@@ -17,23 +17,67 @@ enum Config {
 
 try download(url: Config.iOSSystemErrorHURL)
 
-// TODO: We can add more platforms here
-// let platforms: [Platform] = [.iPhoneOS, .iPhoneSimulator, .Catalyst]
+// Platforms supported by FMake
 let platforms: [Platform] = [.iPhoneOS, .iPhoneSimulator]
+
+// Additional platforms to build (visionOS - not yet supported by FMake)
+let additionalPlatforms = ["xros", "xrsimulator"]  // visionOS and visionOS Simulator
 
 let schemes = [ "network_ios" ]
 
-var checksums: [[String]] = []
+var checksums: [[String?]] = []
 
 for scheme in schemes {
-    try xcxcf(
+    // Build archives for FMake-supported platforms
+    try xbArchive(
         dirPath: ".build",
         project: "network_ios",
         scheme: scheme,
         platforms: platforms.map { ($0, excludedArchs: []) }
     )
 
+    // Build archives for visionOS platforms manually
+    for platform in additionalPlatforms {
+        let archivePath = ".build/\(scheme)-\(platform).xcarchive"
+        let sdk = platform
+
+        print("Building \(scheme) for \(platform)...")
+        try sh("""
+            xcodebuild archive -project network_ios.xcodeproj -scheme \(scheme) -sdk \(sdk) \
+            -archivePath \(archivePath) \
+            BUILD_FOR_DISTRIBUTION=YES SKIP_INSTALL=NO ENABLE_BITCODE=YES
+            """)
+    }
+
+    // Create XCFramework with all platforms
     try cd(".build") {
+        var frameworkArgs = ""
+        let frameworkName = scheme
+        let currentDir = FileManager.default.currentDirectoryPath
+
+        // Add FMake-built platform archives
+        for p in platforms {
+            let xcarchive = "\(currentDir)/\(scheme)-\(p).xcarchive"
+            let framework = "\(xcarchive)/Products/Library/Frameworks/\(frameworkName).framework"
+            let dsym = "\(xcarchive)/dSYMs/\(frameworkName).framework.dSYM"
+            frameworkArgs += " -framework \(framework) -debug-symbols \(dsym)"
+        }
+
+        // Add visionOS platform archives
+        for platform in additionalPlatforms {
+            let xcarchive = "\(currentDir)/\(scheme)-\(platform).xcarchive"
+            let framework = "\(xcarchive)/Products/Library/Frameworks/\(frameworkName).framework"
+            let dsym = "\(xcarchive)/dSYMs/\(frameworkName).framework.dSYM"
+            frameworkArgs += " -framework \(framework) -debug-symbols \(dsym)"
+        }
+
+        // Remove old xcframework and create new one with all platforms
+        try sh("rm -rf \(scheme).xcframework")
+        print("Creating XCFramework with command:")
+        print("xcodebuild -create-xcframework \(frameworkArgs) -output \(scheme).xcframework")
+        try sh("xcodebuild -create-xcframework \(frameworkArgs) -output \(scheme).xcframework")
+
+        // Zip and generate checksum
         let zip = "\(scheme).xcframework.zip"
         try sh("zip --symlinks -r \(zip) \(scheme).xcframework")
         let chksum = try sha(path: zip)
