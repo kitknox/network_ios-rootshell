@@ -1416,10 +1416,13 @@
 				OTHER_CFLAGS = (
 					"-Wno-ignored-attributes",
 					"-Wno-shorten-64-to-32",
+					"-Wno-uninitialized",
+					"-Wno-sometimes-uninitialized",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "Nicolas-Holzschuch.network-ios";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator macosx";
+				SUPPORTS_MACCATALYST = YES;
 				VERSIONING_SYSTEM = "apple-generic";
 				VERSION_INFO_PREFIX = "";
 			};
@@ -1450,10 +1453,13 @@
 				OTHER_CFLAGS = (
 					"-Wno-ignored-attributes",
 					"-Wno-shorten-64-to-32",
+					"-Wno-uninitialized",
+					"-Wno-sometimes-uninitialized",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "Nicolas-Holzschuch.network-ios";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator macosx";
+				SUPPORTS_MACCATALYST = YES;
 				VERSIONING_SYSTEM = "apple-generic";
 				VERSION_INFO_PREFIX = "";
 			};

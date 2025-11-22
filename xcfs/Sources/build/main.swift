@@ -18,6 +18,7 @@ enum Config {
 try download(url: Config.iOSSystemErrorHURL)
 
 // Platforms supported by FMake
+// Note: Catalyst disabled due to xcodebuild xcframework linking issue
 let platforms: [Platform] = [.iPhoneOS, .iPhoneSimulator]
 
 // Additional platforms to build (visionOS - not yet supported by FMake)
@@ -29,11 +30,12 @@ var checksums: [[String?]] = []
 
 for scheme in schemes {
     // Build archives for FMake-supported platforms
+    // Exclude x86_64 from simulator since ios_system doesn't support it
     try xbArchive(
         dirPath: ".build",
         project: "network_ios",
         scheme: scheme,
-        platforms: platforms.map { ($0, excludedArchs: []) }
+        platforms: platforms.map { ($0, excludedArchs: $0 == .iPhoneSimulator ? [.x86_64] : []) }
     )
 
     // Build archives for visionOS platforms manually
@@ -45,7 +47,8 @@ for scheme in schemes {
         try sh("""
             xcodebuild archive -project network_ios.xcodeproj -scheme \(scheme) -sdk \(sdk) \
             -archivePath \(archivePath) \
-            BUILD_FOR_DISTRIBUTION=YES SKIP_INSTALL=NO ENABLE_BITCODE=YES
+            BUILD_FOR_DISTRIBUTION=YES SKIP_INSTALL=NO ENABLE_BITCODE=YES \
+            EXCLUDED_ARCHS=x86_64
             """)
     }
 

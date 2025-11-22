@@ -5,7 +5,7 @@ _ = Package(
     name: "xcfs",
     platforms: [.macOS("11")],
     dependencies: [
-        .package(url: "https://github.com/blinksh/FMake", from: "0.0.18")
+        .package(url: "https://github.com/holzschu/FMake", from: "0.0.19")
     ],
     
     targets: [
