@@ -19,7 +19,7 @@ try download(url: Config.iOSSystemErrorHURL)
 
 // Platforms supported by FMake
 // Note: Catalyst disabled due to xcodebuild xcframework linking issue
-let platforms: [Platform] = [.iPhoneOS, .iPhoneSimulator]
+let platforms: [Platform] = [.iPhoneOS, .iPhoneSimulator, .Catalyst]
 
 // Additional platforms to build (visionOS - not yet supported by FMake)
 let additionalPlatforms = ["xros", "xrsimulator"]  // visionOS and visionOS Simulator

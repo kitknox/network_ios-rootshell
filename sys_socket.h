@@ -549,7 +549,9 @@ typedef __uint32_t sae_connid_t;
 #ifdef PRIVATE
 #define	AF_MULTIPATH	39
 #endif /* PRIVATE */
+#ifndef AF_MAX
 #define	AF_MAX		40
+#endif
 #endif	/* (!_POSIX_C_SOURCE || _DARWIN_C_SOURCE) */
 
 #if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
@@ -701,7 +703,9 @@ typedef __uint32_t sae_connid_t;
 #define	NET_RT_DUMPX		8	/* private */
 #define	NET_RT_DUMPX_FLAGS	9	/* private */
 #endif /* PRIVATE */
+#ifndef NET_RT_MAXID
 #define	NET_RT_MAXID		10
+#endif
 #endif /* (_POSIX_C_SOURCE && !_DARWIN_C_SOURCE) */
 
 #ifdef KERNEL_PRIVATE

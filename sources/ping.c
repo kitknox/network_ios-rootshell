@@ -97,7 +97,11 @@ __unused static const char copyright[] =
 #include <netinet/ip.h>
 #include <netinet/ip_icmp.h>
 // #include <netinet/ip_var.h> // not available on iOS
+#if TARGET_OS_MACCATALYST
+#include <netinet/ip_var.h>
+#else
 #include "ip_var.h" // required because it defines structs
+#endif
 #include <arpa/inet.h>
 #include <net/if.h>
 #undef PRIVATE
