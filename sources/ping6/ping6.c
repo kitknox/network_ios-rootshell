@@ -172,6 +172,7 @@ __unused static const char copyright[] =
 #include <unistd.h>
 #include <sysexits.h>
 #include <getopt.h>
+#include <pthread.h>
 
 #ifdef IPSEC
 #include <netinet6/ah.h>
@@ -265,77 +266,121 @@ static const struct option longopts[] = {
  * to 8192 for complete accuracy...
  */
 #define	MAX_DUP_CHK	(8 * 8192)
-int mx_dup_ck = MAX_DUP_CHK;
-char rcvd_tbl[MAX_DUP_CHK / 8];
+static __thread int mx_dup_ck = MAX_DUP_CHK;
+static __thread char rcvd_tbl[MAX_DUP_CHK / 8];
 
-struct addrinfo *res;
-struct sockaddr_in6 dst;	/* who to ping6 */
-struct sockaddr_in6 src;	/* src addr of this packet */
-socklen_t srclen;
-int datalen = DEFDATALEN;
-int s;				/* socket file descriptor */
-u_char outpack[MAXPACKETLEN];
-char BSPACE = '\b';		/* characters written for flood */
-char BBELL = '\a';		/* characters written for AUDIBLE */
-char DOT = '.';
+static __thread struct addrinfo *res;
+static __thread struct sockaddr_in6 dst;	/* who to ping6 */
+static __thread struct sockaddr_in6 src;	/* src addr of this packet */
+static __thread socklen_t srclen;
+static __thread int datalen = DEFDATALEN;
+static __thread int s;				/* socket file descriptor */
+static __thread u_char outpack[MAXPACKETLEN];
+static __thread char BSPACE = '\b';		/* characters written for flood */
+static __thread char BBELL = '\a';		/* characters written for AUDIBLE */
+static __thread char DOT = '.';
 static __thread char *hostname;
-int ident;			/* process id to identify our packets */
-u_int8_t nonce[8];		/* nonce field for node information */
-int hoplimit = -1;		/* hoplimit */
-int pathmtu = 0;		/* path MTU for the destination.  0 = unspec. */
-u_char *packet = NULL;
-struct cmsghdr *cm = NULL;
-char *boundif;
-unsigned int ifscope;
-int nocell;
+static __thread int ident;			/* process id to identify our packets */
+static __thread u_int8_t nonce[8];		/* nonce field for node information */
+static __thread int hoplimit = -1;		/* hoplimit */
+static __thread int pathmtu = 0;		/* path MTU for the destination.  0 = unspec. */
+static __thread u_char *packet = NULL;
+static __thread struct cmsghdr *cm = NULL;
+static __thread char *boundif;
+static __thread unsigned int ifscope;
+static __thread int nocell;
 
 /* counters */
-long nmissedmax;		/* max value of ntransmitted - nreceived - 1 */
-long npackets;			/* max packets to transmit */
-long nreceived;			/* # of packets we got back */
-long nrepeats;			/* number of duplicates */
-long ntransmitted;		/* sequence # for outbound packets = #sent */
-static int interval = 1000;	/* interval between packets in ms */
-static int waittime = MAXWAIT;	/* timeout for each packet */
-static long nrcvtimeout = 0;	/* # of packets we got back after waittime */
+static __thread long nmissedmax;		/* max value of ntransmitted - nreceived - 1 */
+static __thread long npackets;			/* max packets to transmit */
+static __thread long nreceived;			/* # of packets we got back */
+static __thread long nrepeats;			/* number of duplicates */
+static __thread long ntransmitted;		/* sequence # for outbound packets = #sent */
+static __thread int interval = 1000;	/* interval between packets in ms */
+static __thread int waittime = MAXWAIT;	/* timeout for each packet */
+static __thread long nrcvtimeout = 0;	/* # of packets we got back after waittime */
 
-long snpackets = 0;		/* max packets to transmit in one sweep */
-long sntransmitted = 0;		/* # of packets we sent in this sweep */
-int sweepmax = 0;		/* max value of payload in sweep */
-int sweepmin = 0;		/* start value of payload in sweep */
-int sweepincr = 1;		/* payload increment in sweep */
+static __thread long snpackets = 0;		/* max packets to transmit in one sweep */
+static __thread long sntransmitted = 0;		/* # of packets we sent in this sweep */
+static __thread int sweepmax = 0;		/* max value of payload in sweep */
+static __thread int sweepmin = 0;		/* start value of payload in sweep */
+static __thread int sweepincr = 1;		/* payload increment in sweep */
 
 /* timing */
-int timing;			/* flag to do timing */
-double tmin = 999999999.0;	/* minimum round trip time */
-double tmax = 0.0;		/* maximum round trip time */
-double tsum = 0.0;		/* sum of all times, for doing average */
-double tsumsq = 0.0;		/* sum of all times squared, for std. dev. */
+static __thread int timing;			/* flag to do timing */
+static __thread double tmin = 999999999.0;	/* minimum round trip time */
+static __thread double tmax = 0.0;		/* maximum round trip time */
+static __thread double tsum = 0.0;		/* sum of all times, for doing average */
+static __thread double tsumsq = 0.0;		/* sum of all times squared, for std. dev. */
 
 /* for node addresses */
-u_short naflags;
+static __thread u_short naflags;
 
 /* for ancillary data(advanced API) */
-struct msghdr smsghdr;
-struct iovec smsgiov[2];
-char *scmsg = NULL;
+static __thread struct msghdr smsghdr;
+static __thread struct iovec smsgiov[2];
+static __thread char *scmsg = NULL;
 
-volatile sig_atomic_t seenalrm;
-volatile sig_atomic_t seenint;
+// Signal flags are thread-local but need a registry for signal handlers to reach them
+static __thread volatile sig_atomic_t seenalrm;
+static __thread volatile sig_atomic_t seenint;
 #ifdef SIGINFO
-volatile sig_atomic_t seeninfo;
+static __thread volatile sig_atomic_t seeninfo;
 #endif
 
-int rcvtclass = 0;
+static __thread int rcvtclass = 0;
 
-int use_sendmsg = 0;
-int use_recvmsg = 0;
-int so_traffic_class = SO_TC_CTL;	/* use control class, by default */
-int net_service_type = -1;
+static __thread int use_sendmsg = 0;
+static __thread int use_recvmsg = 0;
+static __thread int so_traffic_class = SO_TC_CTL;	/* use control class, by default */
+static __thread int net_service_type = -1;
 
 static __thread int32_t thiszone;		/* seconds offset from gmt to local time */
 extern int32_t gmt2local(time_t);
 static void pr_currenttime(void);
+
+// Registry for tracking active ping6 instances so signal handlers can notify all
+#define MAX_PING6_INSTANCES 64
+static pthread_mutex_t ping6_instances_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile sig_atomic_t *ping6_seenalrm_flags[MAX_PING6_INSTANCES];
+static volatile sig_atomic_t *ping6_seenint_flags[MAX_PING6_INSTANCES];
+#ifdef SIGINFO
+static volatile sig_atomic_t *ping6_seeninfo_flags[MAX_PING6_INSTANCES];
+#endif
+static int ping6_instance_count = 0;
+
+static void ping6_register_instance(void) {
+    pthread_mutex_lock(&ping6_instances_lock);
+    if (ping6_instance_count < MAX_PING6_INSTANCES) {
+        ping6_seenalrm_flags[ping6_instance_count] = &seenalrm;
+        ping6_seenint_flags[ping6_instance_count] = &seenint;
+#ifdef SIGINFO
+        ping6_seeninfo_flags[ping6_instance_count] = &seeninfo;
+#endif
+        ping6_instance_count++;
+    }
+    pthread_mutex_unlock(&ping6_instances_lock);
+}
+
+static void ping6_unregister_instance(void) {
+    pthread_mutex_lock(&ping6_instances_lock);
+    // Find and remove our instance
+    for (int i = 0; i < ping6_instance_count; i++) {
+        if (ping6_seenint_flags[i] == &seenint) {
+            // Shift remaining entries down
+            for (int j = i; j < ping6_instance_count - 1; j++) {
+                ping6_seenalrm_flags[j] = ping6_seenalrm_flags[j + 1];
+                ping6_seenint_flags[j] = ping6_seenint_flags[j + 1];
+#ifdef SIGINFO
+                ping6_seeninfo_flags[j] = ping6_seeninfo_flags[j + 1];
+#endif
+            }
+            ping6_instance_count--;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&ping6_instances_lock);
+}
 
 int	 ping6_main(int, char *[]);
 void	 fill(char *, char *);
@@ -459,8 +504,18 @@ ping6_main(int argc, char *argv[])
     use_recvmsg = 0;
     so_traffic_class = SO_TC_CTL;    /* use control class, by default */
     net_service_type = -1;
+
+    /* signal flags */
+    seenalrm = 0;
+    seenint = 0;
+#ifdef SIGINFO
+    seeninfo = 0;
 #endif
-    
+#endif
+
+    /* Register this instance so signal handlers can find our thread-local flags */
+    ping6_register_instance();
+
 	/* just to be sure */
 	memset(&smsghdr, 0, sizeof(smsghdr));
 	memset(&smsgiov, 0, sizeof(smsgiov));
@@ -1036,7 +1091,10 @@ ping6_main(int argc, char *argv[])
 		for (i = ICMP6ECHOLEN; i < MAX(datalen, sweepmax); ++i)
 			*datap++ = i;
 
-	ident = getpid() & 0xFFFF;
+	/* Use thread ID instead of PID for unique packet identification
+	 * In ios_system, all commands share the same PID, so we need
+	 * a unique identifier per concurrent ping instance */
+	ident = ((uintptr_t)pthread_self() ^ (uintptr_t)&ident) & 0xFFFF;
 	arc4random_buf(nonce, sizeof(nonce));
 	optval = 1;
 #if !TARGET_OS_IPHONE
@@ -1617,6 +1675,10 @@ ping6_main(int argc, char *argv[])
 	sigemptyset(&newset);
 	if (sigprocmask(SIG_SETMASK, &newset, NULL) != 0)
 		err(EX_OSERR, "sigprocmask(newset)");
+
+	/* Unregister this instance from the signal handler registry */
+	ping6_unregister_instance();
+
 	summary();
 
         if (packet != NULL)
@@ -1629,18 +1691,31 @@ void
 onsignal(int sig)
 {
 	fflush(stdout);
-	
+
+	/*
+	 * Signal all registered ping6 instances.
+	 */
+	pthread_mutex_lock(&ping6_instances_lock);
 	switch (sig) {
 	case SIGINT:
 	case SIGALRM:
-		seenint++;
+		for (int i = 0; i < ping6_instance_count; i++) {
+			if (ping6_seenint_flags[i] != NULL) {
+				(*ping6_seenint_flags[i])++;
+			}
+		}
 		break;
 #ifdef SIGINFO
 	case SIGINFO:
-		seeninfo++;
+		for (int i = 0; i < ping6_instance_count; i++) {
+			if (ping6_seeninfo_flags[i] != NULL) {
+				(*ping6_seeninfo_flags[i])++;
+			}
+		}
 		break;
 #endif
 	}
+	pthread_mutex_unlock(&ping6_instances_lock);
 }
 
 /*
@@ -3020,7 +3095,7 @@ pr_iph(struct ip6_hdr *ip6)
 const char *
 pr_addr(struct sockaddr *addr, int addrlen)
 {
-	static char buf[NI_MAXHOST];
+	static __thread char buf[NI_MAXHOST];
 	int flag = 0;
 
 	if ((options & F_HOSTNAME) == 0)

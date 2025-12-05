@@ -125,6 +125,7 @@ __unused static const char copyright[] =
 #include <unistd.h>
 #include <ifaddrs.h>
 #include <getopt.h>
+#include <pthread.h>
 
 #define	INADDR_LEN	((int)sizeof(in_addr_t))
 #define	TIMEVAL_LEN	((int)sizeof(struct tv32))
@@ -240,10 +241,43 @@ static __thread double tmax = 0.0;		/* maximum round trip time */
 static __thread double tsum = 0.0;		/* sum of all times, for doing average */
 static __thread double tsumsq = 0.0;		/* sum of all times squared, for std. dev. */
 
-// finish_up cannot be thread local, because it is set inside a fuction called from the signal handler,
-// which is in a different thread.
-static volatile sig_atomic_t finish_up;  /* nonzero if we've been told to finish up */
+// finish_up is now thread-local, with a registry so signal handlers can notify all instances
+static __thread volatile sig_atomic_t finish_up;  /* nonzero if we've been told to finish up */
 static __thread volatile sig_atomic_t siginfo_p;
+
+// Registry for tracking active ping instances so signal handlers can notify all
+#define MAX_PING_INSTANCES 64
+static pthread_mutex_t ping_instances_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile sig_atomic_t *ping_finish_flags[MAX_PING_INSTANCES];
+static volatile sig_atomic_t *ping_siginfo_flags[MAX_PING_INSTANCES];
+static int ping_instance_count = 0;
+
+static void ping_register_instance(void) {
+    pthread_mutex_lock(&ping_instances_lock);
+    if (ping_instance_count < MAX_PING_INSTANCES) {
+        ping_finish_flags[ping_instance_count] = &finish_up;
+        ping_siginfo_flags[ping_instance_count] = &siginfo_p;
+        ping_instance_count++;
+    }
+    pthread_mutex_unlock(&ping_instances_lock);
+}
+
+static void ping_unregister_instance(void) {
+    pthread_mutex_lock(&ping_instances_lock);
+    // Find and remove our instance
+    for (int i = 0; i < ping_instance_count; i++) {
+        if (ping_finish_flags[i] == &finish_up) {
+            // Shift remaining entries down
+            for (int j = i; j < ping_instance_count - 1; j++) {
+                ping_finish_flags[j] = ping_finish_flags[j + 1];
+                ping_siginfo_flags[j] = ping_siginfo_flags[j + 1];
+            }
+            ping_instance_count--;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&ping_instances_lock);
+}
 
 static void fill(char *, char *);
 static u_short in_cksum(u_short *, int);
@@ -268,12 +302,12 @@ __thread int32_t thiszone;		/* seconds offset from gmt to local time */
 extern int32_t gmt2local(time_t);
 static void pr_currenttime(void);
 
-static int longopt_flag = 0;
+static int longopt_flag = 0;  /* Reset at start of ping_main - not TLS due to longopts initializer */
 
 #define	LOF_CONNECT	0x01
 #define	LOF_PRTIME	0x02
 
-static __thread const struct option longopts[] = {
+static const struct option longopts[] = {
 	{ "apple-connect", no_argument, &longopt_flag, LOF_CONNECT },
 	{ "apple-time", no_argument, &longopt_flag, LOF_PRTIME },
 	{ NULL, 0, NULL, 0 }
@@ -360,6 +394,9 @@ ping_main(int argc, char *const *argv)
     
     finish_up = 0;  /* nonzero if we've been told to finish up */
     siginfo_p = 0;
+
+    // Register this instance so signal handlers can find our thread-local flags
+    ping_register_instance();
 
 	/*
 	 * Do the stuff that we need root priv's for *first*, and
@@ -819,7 +856,10 @@ ping_main(int argc, char *const *argv)
 		for (i = TIMEVAL_LEN; i < MAX(datalen, sweepmax); ++i)
 			*datap++ = i;
 
-	ident = getpid() & 0xFFFF;
+	/* Use thread ID instead of PID for unique packet identification
+	 * In ios_system, all commands share the same PID, so we need
+	 * a unique identifier per concurrent ping instance */
+	ident = ((uintptr_t)pthread_self() ^ (uintptr_t)&ident) & 0xFFFF;
 
 	if (s < 0) {
 		errno = sockerrno;
@@ -1219,16 +1259,17 @@ ping_main(int argc, char *const *argv)
 void
 stopit(int sig __unused)
 {
-
 	/*
-	 * When doing reverse DNS lookups, the finish_up flag might not
-	 * be noticed for a while.  Just exit if we get a second SIGINT.
+	 * Signal all registered ping instances to stop.
+	 * We iterate the registry to set each thread's finish_up flag.
 	 */
-    // We can't call "exit" from a signal handler inside ios_system (it exits the main thread)
-    // Until we move to thread_signal, disable this.
-	// if (!(options & F_NUMERIC) && finish_up)
-	// 	_exit(nreceived ? 0 : 2);
-	finish_up = 1;
+	pthread_mutex_lock(&ping_instances_lock);
+	for (int i = 0; i < ping_instance_count; i++) {
+		if (ping_finish_flags[i] != NULL) {
+			*ping_finish_flags[i] = 1;
+		}
+	}
+	pthread_mutex_unlock(&ping_instances_lock);
 }
 
 /*
@@ -1375,8 +1416,8 @@ pr_pack(char *buf, int cc, struct sockaddr_in *from, struct timeval *tv,
 	const void *tp;
 	double triptime;
 	int dupflag, hlen, i, j, recv_len, seq;
-	static int old_rrlen;
-	static char old_rr[MAX_IPOPTLEN];
+	static __thread int old_rrlen;
+	static __thread char old_rr[MAX_IPOPTLEN];
 
 	/* Check the IP header */
 	ip = (struct ip *)buf;
@@ -1711,8 +1752,16 @@ tvsub(struct timeval *out, const struct timeval *in)
 static void
 status(int sig __unused)
 {
-
-	siginfo_p = 1;
+	/*
+	 * Signal all registered ping instances to print status.
+	 */
+	pthread_mutex_lock(&ping_instances_lock);
+	for (int i = 0; i < ping_instance_count; i++) {
+		if (ping_siginfo_flags[i] != NULL) {
+			*ping_siginfo_flags[i] = 1;
+		}
+	}
+	pthread_mutex_unlock(&ping_instances_lock);
 }
 
 static void
@@ -1738,7 +1787,9 @@ check_status(void)
 static void
 finish(void)
 {
-    
+    // Unregister this instance from the signal handler registry
+    ping_unregister_instance();
+
     (void)signal(SIGINT, SIG_IGN);
     (void)signal(SIGALRM, SIG_IGN);
     (void)putchar('\n');
@@ -1977,7 +2028,7 @@ static char *
 pr_addr(struct in_addr ina)
 {
 	struct hostent *hp;
-	static char buf[16 + 3 + MAXHOSTNAMELEN];
+	static __thread char buf[16 + 3 + MAXHOSTNAMELEN];
 
 	if ((options & F_NUMERIC) ||
 	    !(hp = gethostbyaddr((char *)&ina, 4, AF_INET)))
@@ -2013,7 +2064,7 @@ pr_retip(struct ip *ip)
 static char *
 pr_ntime(n_time timestamp)
 {
-	static char buf[10];
+	static __thread char buf[10];
 	int hour, min, sec;
 
 	sec = ntohl(timestamp) / 1000;
