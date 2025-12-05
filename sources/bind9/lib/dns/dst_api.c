@@ -268,6 +268,22 @@ dst_lib_destroy(void) {
 #endif
 }
 
+void
+dst_lib_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to run multiple times in the
+	 * same thread without hitting REQUIRE checks on initialization.
+	 * Unlike dst_lib_destroy(), this can be called unconditionally.
+	 */
+	dst_initialized = ISC_FALSE;
+	dst_entropy_flags = 0;
+	dst__memory_pool = NULL;
+#ifdef BIND9
+	dst_entropy_pool = NULL;
+#endif
+}
+
 isc_boolean_t
 dst_algorithm_supported(unsigned int alg) {
 	REQUIRE(dst_initialized == ISC_TRUE);

@@ -257,6 +257,7 @@ extern __thread isc_boolean_t check_ra, have_ipv4, have_ipv6, specified_source,
 extern __thread in_port_t port;
 extern __thread unsigned int timeout_;
 extern __thread isc_mem_t *mctx;
+extern __thread isc_log_t *lctx;
 extern __thread int sendcount;
 extern __thread int ndots;
 extern __thread int lookup_counter;
@@ -274,6 +275,8 @@ extern __thread dns_tsigkey_t *key;
 extern __thread isc_boolean_t validated;
 __thread extern isc_taskmgr_t *taskmgr;
 extern __thread isc_task_t *global_task;
+extern __thread isc_timermgr_t *timermgr;
+extern __thread isc_socketmgr_t *socketmgr;
 extern __thread isc_boolean_t free_now;
 extern __thread isc_boolean_t debugging, debugtiming, memdebugging;
 extern __thread isc_boolean_t keep_open;
@@ -307,6 +310,9 @@ debug(const char *format, ...) ISC_FORMAT_PRINTF(1, 2);
 
 void
 check_result(isc_result_t result, const char *msg);
+
+void
+reset_dighost_state(void);
 
 isc_boolean_t
 setup_lookup(dig_lookup_t *lookup);

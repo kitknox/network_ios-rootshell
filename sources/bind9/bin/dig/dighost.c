@@ -572,6 +572,44 @@ check_result(isc_result_t result, const char *msg) {
 }
 
 /*%
+ * Reset all thread-local state for ios_system reentrant calls.
+ * Previous invocation may have called exit() via fatal() without
+ * cleanup, leaving stale pointers in thread-local storage.
+ * This must be called at the start of dig_main/host_main/nslookup_main.
+ */
+void
+reset_dighost_state(void) {
+	/* Reset DST library state (dst_api.c static thread-locals) */
+	dst_lib_reset_state();
+
+	/* Static thread-local pointers (private to dighost.c) */
+	lwctx = NULL;
+
+	/* Extern thread-local pointers */
+	mctx = NULL;
+	lctx = NULL;
+	taskmgr = NULL;
+	global_task = NULL;
+	timermgr = NULL;
+	socketmgr = NULL;
+	hmacname = NULL;
+	namebuf = NULL;
+	key = NULL;
+	entp = NULL;
+	commctx = NULL;
+	progname = NULL;
+	current_lookup = NULL;
+
+	/* Reset important flags/counters */
+	is_dst_up = ISC_FALSE;
+	free_now = ISC_FALSE;
+	cancel_now = ISC_FALSE;
+	sendcount = 0;
+	recvcount = 0;
+	sockcount = 0;
+}
+
+/*%
  * Create a server structure, which is part of the lookup structure.
  * This is little more than a linked list of servers to query in hopes
  * of finding the answer the user is looking for

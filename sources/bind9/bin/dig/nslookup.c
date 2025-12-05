@@ -895,6 +895,9 @@ int
 nslookup_main(int argc, char **argv) {
 	isc_result_t result;
 
+	/* Reset shared thread-local state (dighost.c) */
+	reset_dighost_state();
+
     interactive = ISC_TF(ios_isatty(0));
 
 	ISC_LIST_INIT(lookup_list);

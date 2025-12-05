@@ -159,6 +159,13 @@ dst_lib_destroy(void);
  * Releases all resources allocated by DST.
  */
 
+void
+dst_lib_reset_state(void);
+/*%<
+ * Reset thread-local state for ios_system reentrant calls.
+ * Unlike dst_lib_destroy(), this can be called unconditionally.
+ */
+
 isc_boolean_t
 dst_algorithm_supported(unsigned int alg);
 /*%<

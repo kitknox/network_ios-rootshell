@@ -1863,6 +1863,14 @@ int
 dig_main(int argc, char **argv) {
 	isc_result_t result;
 
+	/* Reset shared thread-local state (dighost.c) */
+	reset_dighost_state();
+
+	/* Reset dig-specific thread-local state */
+	default_lookup = NULL;
+	batchname = NULL;
+	batchfp = NULL;
+
 	ISC_LIST_INIT(lookup_list);
 	ISC_LIST_INIT(server_list);
 	ISC_LIST_INIT(search_list);
