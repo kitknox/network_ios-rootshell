@@ -427,6 +427,14 @@ isc_timer_register(isc_timermgrcreatefunc_t createfunc);
  */
 #endif /* USE_TIMERIMPREGISTER */
 
+void
+isc_timer_api_reset_state(void);
+/*%<
+ * Reset thread-local state for the timer API. This allows reentrant calls
+ * from ios_system when running dig/host/nslookup multiple times in the
+ * same thread.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_TIMER_H */

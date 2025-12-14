@@ -542,14 +542,14 @@ evloop(isc__appctx_t *ctx) {
  * \brief True if we are currently executing in the recursive
  * event loop.
  */
-static isc_boolean_t in_recursive_evloop = ISC_FALSE;
+static __thread isc_boolean_t in_recursive_evloop = ISC_FALSE;
 
 /*!
  * \brief True if we are exiting the event loop as the result of
  * a call to isc_condition_signal() rather than a shutdown
  * or reload.
  */
-static isc_boolean_t signalled = ISC_FALSE;
+static __thread isc_boolean_t signalled = ISC_FALSE;
 
 isc_result_t
 isc__nothread_wait_hack(isc_condition_t *cp, isc_mutex_t *mp) {
@@ -1037,3 +1037,15 @@ isc__app_register(void) {
 	return (isc_app_register(isc__appctx_create));
 }
 #endif
+
+void
+isc_app_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to be called multiple times
+	 * in the same thread without stale state.
+	 */
+	memset(&isc_g_appctx, 0, sizeof(isc_g_appctx));
+	in_recursive_evloop = ISC_FALSE;
+	signalled = ISC_FALSE;
+}

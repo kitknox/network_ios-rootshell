@@ -25,13 +25,28 @@
 #include <isc/socket.h>
 #include <isc/util.h>
 
-static isc_mutex_t createlock;
-static isc_once_t once = ISC_ONCE_INIT;
-static isc_socketmgrcreatefunc_t socketmgr_createfunc = NULL;
+static __thread isc_mutex_t createlock;
+static __thread isc_once_t once = ISC_ONCE_INIT;
+static __thread isc_socketmgrcreatefunc_t socketmgr_createfunc = NULL;
+static __thread isc_boolean_t socket_api_initialized = ISC_FALSE;
 
 static void
 initialize(void) {
 	RUNTIME_CHECK(isc_mutex_init(&createlock) == ISC_R_SUCCESS);
+	socket_api_initialized = ISC_TRUE;
+}
+
+void
+isc_socket_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	if (socket_api_initialized) {
+		DESTROYLOCK(&createlock);
+	}
+	once = ISC_ONCE_INIT;
+	socketmgr_createfunc = NULL;
+	socket_api_initialized = ISC_FALSE;
 }
 
 isc_result_t

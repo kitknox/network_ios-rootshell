@@ -27,13 +27,30 @@
 #include <isc/task.h>
 #include <isc/util.h>
 
-static isc_mutex_t createlock;
-static isc_once_t once = ISC_ONCE_INIT;
-static isc_taskmgrcreatefunc_t taskmgr_createfunc = NULL;
+static __thread isc_mutex_t createlock;
+static __thread isc_once_t once = ISC_ONCE_INIT;
+static __thread isc_taskmgrcreatefunc_t taskmgr_createfunc = NULL;
+static __thread isc_boolean_t task_api_initialized = ISC_FALSE;
 
 static void
 initialize(void) {
 	RUNTIME_CHECK(isc_mutex_init(&createlock) == ISC_R_SUCCESS);
+	task_api_initialized = ISC_TRUE;
+}
+
+void
+isc_task_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to run multiple times in the
+	 * same thread without initialization conflicts.
+	 */
+	if (task_api_initialized) {
+		DESTROYLOCK(&createlock);
+	}
+	once = ISC_ONCE_INIT;
+	taskmgr_createfunc = NULL;
+	task_api_initialized = ISC_FALSE;
 }
 
 isc_result_t

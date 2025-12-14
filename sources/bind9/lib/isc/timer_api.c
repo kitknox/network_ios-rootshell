@@ -27,13 +27,28 @@
 #include <isc/timer.h>
 #include <isc/util.h>
 
-static isc_mutex_t createlock;
-static isc_once_t once = ISC_ONCE_INIT;
-static isc_timermgrcreatefunc_t timermgr_createfunc = NULL;
+static __thread isc_mutex_t createlock;
+static __thread isc_once_t once = ISC_ONCE_INIT;
+static __thread isc_timermgrcreatefunc_t timermgr_createfunc = NULL;
+static __thread isc_boolean_t timer_api_initialized = ISC_FALSE;
 
 static void
 initialize(void) {
 	RUNTIME_CHECK(isc_mutex_init(&createlock) == ISC_R_SUCCESS);
+	timer_api_initialized = ISC_TRUE;
+}
+
+void
+isc_timer_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	if (timer_api_initialized) {
+		DESTROYLOCK(&createlock);
+	}
+	once = ISC_ONCE_INIT;
+	timermgr_createfunc = NULL;
+	timer_api_initialized = ISC_FALSE;
 }
 
 isc_result_t

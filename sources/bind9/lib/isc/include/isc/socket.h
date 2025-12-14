@@ -1176,6 +1176,14 @@ isc__socket_register(void);
  */
 #endif /* USE_SOCKETIMPREGISTER */
 
+void
+isc_socket_api_reset_state(void);
+/*%<
+ * Reset thread-local state for the socket API. This allows reentrant calls
+ * from ios_system when running dig/host/nslookup multiple times in the
+ * same thread.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_SOCKET_H */

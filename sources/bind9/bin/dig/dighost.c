@@ -78,6 +78,8 @@
 #include <isc/app.h>
 #include <isc/base64.h>
 #include <isc/entropy.h>
+#include <isc/mem.h>
+#include <isc/socket.h>
 #include <isc/file.h>
 #include <isc/lang.h>
 #include <isc/log.h>
@@ -585,6 +587,13 @@ void
 reset_dighost_state(void) {
 	/* Reset DST library state (dst_api.c static thread-locals) */
 	dst_lib_reset_state();
+
+	/* Reset ISC API thread-local state for reentrant calls */
+	isc_app_api_reset_state();
+	isc_mem_api_reset_state();
+	isc_task_api_reset_state();
+	isc_socket_api_reset_state();
+	isc_timer_api_reset_state();
 
 	/* Static thread-local pointers (private to dighost.c) */
 	lwctx = NULL;

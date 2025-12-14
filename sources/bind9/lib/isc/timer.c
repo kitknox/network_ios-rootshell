@@ -194,7 +194,7 @@ static struct isc__timermgrmethods {
 /*!
  * If the manager is supposed to be shared, there can be only one.
  */
-static isc__timermgr_t *timermgr = NULL;
+static __thread isc__timermgr_t *timermgr = NULL;
 #endif /* USE_SHARED_MANAGER */
 
 static inline isc_result_t
@@ -1070,3 +1070,20 @@ isc__timer_register(void) {
 	return (isc_timer_register(isc__timermgr_create));
 }
 #endif
+
+#ifdef USE_SHARED_MANAGER
+void
+isc_timer_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to be called multiple times
+	 * in the same thread without stale manager pointers.
+	 */
+	timermgr = NULL;
+}
+#else
+void
+isc_timer_api_reset_state(void) {
+	/* No shared manager state to reset */
+}
+#endif /* USE_SHARED_MANAGER */

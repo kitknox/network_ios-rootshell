@@ -377,6 +377,14 @@ isc__app_register(void);
  */
 #endif /* USE_APPIMPREGISTER */
 
+void
+isc_app_api_reset_state(void);
+/*%<
+ * Reset thread-local state for the app API. This allows reentrant calls
+ * from ios_system when running dig/host/nslookup multiple times in the
+ * same thread.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_APP_H */

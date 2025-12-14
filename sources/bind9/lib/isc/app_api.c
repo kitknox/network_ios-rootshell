@@ -26,15 +26,30 @@
 #include <isc/once.h>
 #include <isc/util.h>
 
-static isc_mutex_t createlock;
-static isc_once_t once = ISC_ONCE_INIT;
-static isc_appctxcreatefunc_t appctx_createfunc = NULL;
+static __thread isc_mutex_t createlock;
+static __thread isc_once_t once = ISC_ONCE_INIT;
+static __thread isc_appctxcreatefunc_t appctx_createfunc = NULL;
+static __thread isc_boolean_t app_api_initialized = ISC_FALSE;
 
 #define ISCAPI_APPMETHODS_VALID(m) ISC_MAGIC_VALID(m, ISCAPI_APPMETHODS_MAGIC)
 
 static void
 initialize(void) {
 	RUNTIME_CHECK(isc_mutex_init(&createlock) == ISC_R_SUCCESS);
+	app_api_initialized = ISC_TRUE;
+}
+
+void
+isc_app_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	if (app_api_initialized) {
+		DESTROYLOCK(&createlock);
+	}
+	once = ISC_ONCE_INIT;
+	appctx_createfunc = NULL;
+	app_api_initialized = ISC_FALSE;
 }
 
 isc_result_t

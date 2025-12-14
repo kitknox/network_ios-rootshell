@@ -417,7 +417,7 @@ struct isc__socketmgr {
 };
 
 #ifdef USE_SHARED_MANAGER
-static isc__socketmgr_t *socketmgr = NULL;
+static __thread isc__socketmgr_t *socketmgr = NULL;
 #endif /* USE_SHARED_MANAGER */
 
 #define CLOSED			0	/* this one must be zero */
@@ -2232,8 +2232,8 @@ free_socket(isc__socket_t **socketp) {
  * We can't just not set SO_BSDCOMAT because some kernels require it.
  */
 
-static isc_once_t         bsdcompat_once = ISC_ONCE_INIT;
-isc_boolean_t bsdcompat = ISC_TRUE;
+static __thread isc_once_t         bsdcompat_once = ISC_ONCE_INIT;
+static __thread isc_boolean_t bsdcompat = ISC_TRUE;
 
 static void
 clear_bsdcompat(void) {
@@ -6126,3 +6126,28 @@ isc_socketmgr_renderxml(isc_socketmgr_t *mgr0, xmlTextWriterPtr writer) {
 	return (xmlrc);
 }
 #endif /* HAVE_LIBXML2 */
+
+#ifdef USE_SHARED_MANAGER
+void
+isc_socket_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to be called multiple times
+	 * in the same thread without stale manager pointers.
+	 */
+	socketmgr = NULL;
+#ifdef SO_BSDCOMPAT
+	bsdcompat_once = ISC_ONCE_INIT;
+	bsdcompat = ISC_TRUE;
+#endif
+}
+#else
+void
+isc_socket_api_reset_state(void) {
+	/* No shared manager state to reset */
+#ifdef SO_BSDCOMPAT
+	bsdcompat_once = ISC_ONCE_INIT;
+	bsdcompat = ISC_TRUE;
+#endif
+}
+#endif /* USE_SHARED_MANAGER */

@@ -115,6 +115,7 @@ static __thread ISC_LIST(isc__mem_t)	contexts;
 static __thread isc_once_t		once = ISC_ONCE_INIT;
 static __thread isc_mutex_t		contextslock;
 static __thread isc_mutex_t 		createlock;
+static __thread isc_boolean_t		mem_initialized = ISC_FALSE;
 
 /*%
  * Total size of lost memory due to a bug of external library.
@@ -884,6 +885,7 @@ initialize_action(void) {
 	RUNTIME_CHECK(isc_mutex_init(&contextslock) == ISC_R_SUCCESS);
 	ISC_LIST_INIT(contexts);
 	totallost = 0;
+	mem_initialized = ISC_TRUE;
 }
 
 /*
@@ -2508,3 +2510,20 @@ isc_mem_renderxml(xmlTextWriterPtr writer) {
 
 #endif /* HAVE_LIBXML2 */
 #endif /* BIND9 */
+
+void
+isc_mem_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to be called multiple times
+	 * in the same thread without stale memory manager state.
+	 */
+	if (mem_initialized) {
+		DESTROYLOCK(&createlock);
+		DESTROYLOCK(&contextslock);
+	}
+	once = ISC_ONCE_INIT;
+	ISC_LIST_INIT(contexts);
+	totallost = 0;
+	mem_initialized = ISC_FALSE;
+}

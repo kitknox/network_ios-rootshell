@@ -167,7 +167,7 @@ struct isc__taskmgr {
 #define FINISHED(m)			((m)->exiting && EMPTY((m)->tasks))
 
 #ifdef USE_SHARED_MANAGER
-static isc__taskmgr_t *taskmgr = NULL;
+static __thread isc__taskmgr_t *taskmgr = NULL;
 #endif /* USE_SHARED_MANAGER */
 
 /*%
@@ -1858,3 +1858,20 @@ isc_taskmgr_renderxml(isc_taskmgr_t *mgr0, xmlTextWriterPtr writer) {
 	return (xmlrc);
 }
 #endif /* HAVE_LIBXML2 && BIND9 */
+
+#ifdef USE_SHARED_MANAGER
+void
+isc_task_api_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * This allows dig/host/nslookup to be called multiple times
+	 * in the same thread without stale manager pointers.
+	 */
+	taskmgr = NULL;
+}
+#else
+void
+isc_task_api_reset_state(void) {
+	/* No shared manager state to reset */
+}
+#endif /* USE_SHARED_MANAGER */
