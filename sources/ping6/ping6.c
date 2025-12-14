@@ -349,6 +349,11 @@ static volatile sig_atomic_t *ping6_seeninfo_flags[MAX_PING6_INSTANCES];
 #endif
 static int ping6_instance_count = 0;
 
+// Atomic counter for generating unique ICMP identifiers across all threads
+// This replaces the pthread_self() XOR approach which had collision issues
+#include <stdatomic.h>
+static _Atomic uint16_t ping6_ident_counter = 1;
+
 static void ping6_register_instance(void) {
     pthread_mutex_lock(&ping6_instances_lock);
     if (ping6_instance_count < MAX_PING6_INSTANCES) {
@@ -1091,10 +1096,13 @@ ping6_main(int argc, char *argv[])
 		for (i = ICMP6ECHOLEN; i < MAX(datalen, sweepmax); ++i)
 			*datap++ = i;
 
-	/* Use thread ID instead of PID for unique packet identification
+	/* Use atomic counter for unique packet identification.
 	 * In ios_system, all commands share the same PID, so we need
-	 * a unique identifier per concurrent ping instance */
-	ident = ((uintptr_t)pthread_self() ^ (uintptr_t)&ident) & 0xFFFF;
+	 * a unique identifier per concurrent ping instance.
+	 * The previous pthread_self() XOR approach had collision issues because
+	 * thread IDs have repeating patterns in the lower 16 bits. */
+	ident = atomic_fetch_add(&ping6_ident_counter, 1);
+	if (ident == 0) ident = atomic_fetch_add(&ping6_ident_counter, 1); /* skip 0 */
 	arc4random_buf(nonce, sizeof(nonce));
 	optval = 1;
 #if !TARGET_OS_IPHONE
