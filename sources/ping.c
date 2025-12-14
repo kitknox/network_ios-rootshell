@@ -360,7 +360,7 @@ ping_main(int argc, char *const *argv)
 
     /* counters */
     nmissedmax = 0;        /* max value of ntransmitted - nreceived - 1 */
-    npackets = 9;            /* max packets to transmit */ // default to 9
+    npackets = 10;           /* max packets to transmit */
     nreceived = 0;            /* # of packets we got back */
     nrepeats = 0;            /* number of duplicates */
     ntransmitted = 0;        /* sequence # for outbound packets = #sent */
