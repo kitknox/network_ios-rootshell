@@ -1568,6 +1568,12 @@ dns_db_rpz_findips(dns_rpz_zone_t *rpz, dns_rpz_type_t rpz_type,
  *	    or NULL, an empty name, 0, DNS_RPZ_POLICY_MISS, and 0
  */
 
+void
+dns_db_reset_state(void);
+/*%<
+ * Reset thread-local state for ios_system reentrant calls.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* DNS_DB_H */

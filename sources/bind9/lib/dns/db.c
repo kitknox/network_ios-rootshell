@@ -68,13 +68,13 @@ struct dns_dbimplementation {
 #include "rbtdb64.h"
 #endif
 
-static ISC_LIST(dns_dbimplementation_t) implementations;
-static isc_rwlock_t implock;
-static isc_once_t once = ISC_ONCE_INIT;
+static __thread ISC_LIST(dns_dbimplementation_t) implementations;
+static __thread isc_rwlock_t implock;
+static __thread isc_once_t once = ISC_ONCE_INIT;
 
-static dns_dbimplementation_t rbtimp;
+static __thread dns_dbimplementation_t rbtimp;
 #ifdef BIND9
-static dns_dbimplementation_t rbt64imp;
+static __thread dns_dbimplementation_t rbt64imp;
 #endif
 
 static void
@@ -1024,4 +1024,13 @@ dns_db_rpz_findips(dns_rpz_zone_t *rpz, dns_rpz_type_t rpz_type,
 	if (db->methods->rpz_findips != NULL)
 		(db->methods->rpz_findips)(rpz, rpz_type, zone, db, version,
 					   ardataset, st, query_qname);
+}
+
+void
+dns_db_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	once = ISC_ONCE_INIT;
+	ISC_LIST_INIT(implementations);
 }

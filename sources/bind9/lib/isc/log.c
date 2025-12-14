@@ -218,7 +218,7 @@ static isc_logchannellist_t default_channel;
 /*!
  * libisc logs to this context.
  */
-LIBISC_EXTERNAL_DATA isc_log_t *isc_lctx = NULL;
+LIBISC_EXTERNAL_DATA __thread isc_log_t *isc_lctx = NULL;
 
 /*!
  * Forward declarations.

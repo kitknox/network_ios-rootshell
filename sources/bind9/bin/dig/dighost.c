@@ -49,6 +49,7 @@
 #endif
 
 #include <dns/byaddr.h>
+#include <dns/db.h>
 #ifdef DIG_SIGCHASE
 #include <dns/callbacks.h>
 #include <dns/dnssec.h>
@@ -604,6 +605,9 @@ reset_dighost_state(void) {
 	isc_net_reset_state();
 	isc_result_reset_state();
 	isc_hash_reset_state();
+
+	/* Reset DNS library state */
+	dns_db_reset_state();
 
 	/* Static thread-local pointers (private to dighost.c) */
 	lwctx = NULL;
