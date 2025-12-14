@@ -105,6 +105,12 @@ isc_result_t
 isc_result_register(unsigned int base, unsigned int nresults,
 		    const char **text, isc_msgcat_t *msgcat, int set);
 
+void
+isc_result_reset_state(void);
+/*%<
+ * Reset thread-local state for ios_system reentrant calls.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_RESULT_H */

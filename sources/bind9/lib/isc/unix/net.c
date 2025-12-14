@@ -102,21 +102,21 @@ const struct in6_addr isc_net_in6addrloop = IN6ADDR_LOOPBACK_INIT;
 # endif
 
 # if defined(WANT_IPV6)
-static isc_once_t 	once_ipv6only = ISC_ONCE_INIT;
+static __thread isc_once_t 	once_ipv6only = ISC_ONCE_INIT;
 # endif
 
 # if defined(ISC_PLATFORM_HAVEIN6PKTINFO)
-static isc_once_t 	once_ipv6pktinfo = ISC_ONCE_INIT;
+static __thread isc_once_t 	once_ipv6pktinfo = ISC_ONCE_INIT;
 # endif
 #endif /* ISC_PLATFORM_HAVEIPV6 */
 
-static isc_once_t 	once = ISC_ONCE_INIT;
+static __thread isc_once_t 	once = ISC_ONCE_INIT;
 
-static isc_result_t	ipv4_result = ISC_R_NOTFOUND;
-static isc_result_t	ipv6_result = ISC_R_NOTFOUND;
-static isc_result_t	unix_result = ISC_R_NOTFOUND;
-static isc_result_t	ipv6only_result = ISC_R_NOTFOUND;
-static isc_result_t	ipv6pktinfo_result = ISC_R_NOTFOUND;
+static __thread isc_result_t	ipv4_result = ISC_R_NOTFOUND;
+static __thread isc_result_t	ipv6_result = ISC_R_NOTFOUND;
+static __thread isc_result_t	unix_result = ISC_R_NOTFOUND;
+static __thread isc_result_t	ipv6only_result = ISC_R_NOTFOUND;
+static __thread isc_result_t	ipv6pktinfo_result = ISC_R_NOTFOUND;
 
 static isc_result_t
 try_proto(int domain) {
@@ -520,4 +520,25 @@ isc_net_enableipv6(void) {
 	initialize();
 	if (ipv6_result == ISC_R_DISABLED)
 		ipv6_result = ISC_R_SUCCESS;
+}
+
+void
+isc_net_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	once = ISC_ONCE_INIT;
+	ipv4_result = ISC_R_NOTFOUND;
+	ipv6_result = ISC_R_NOTFOUND;
+	unix_result = ISC_R_NOTFOUND;
+	ipv6only_result = ISC_R_NOTFOUND;
+	ipv6pktinfo_result = ISC_R_NOTFOUND;
+#ifdef ISC_PLATFORM_HAVEIPV6
+#ifdef WANT_IPV6
+	once_ipv6only = ISC_ONCE_INIT;
+#endif
+#ifdef ISC_PLATFORM_HAVEIN6PKTINFO
+	once_ipv6pktinfo = ISC_ONCE_INIT;
+#endif
+#endif
 }

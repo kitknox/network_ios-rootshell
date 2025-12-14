@@ -387,6 +387,12 @@ isc_net_aton(const char *cp, struct in_addr *addr);
 #undef inet_aton
 #define inet_aton isc_net_aton
 
+void
+isc_net_reset_state(void);
+/*%<
+ * Reset thread-local state for ios_system reentrant calls.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_NET_H */

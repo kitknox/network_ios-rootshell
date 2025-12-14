@@ -213,3 +213,22 @@ isc_result_register(unsigned int base, unsigned int nresults,
 
 	return (register_table(base, nresults, text, msgcat, set));
 }
+
+void
+isc_result_reset_state(void) {
+	resulttable *table;
+
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 * Free all registered tables and reset once.
+	 */
+	table = ISC_LIST_HEAD(tables);
+	while (table != NULL) {
+		resulttable *next = ISC_LIST_NEXT(table, link);
+		ISC_LIST_UNLINK(tables, table, link);
+		free(table);
+		table = next;
+	}
+
+	once = ISC_ONCE_INIT;
+}

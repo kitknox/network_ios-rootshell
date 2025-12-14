@@ -78,7 +78,10 @@
 #include <isc/app.h>
 #include <isc/base64.h>
 #include <isc/entropy.h>
+#include <isc/hash.h>
+#include <isc/lib.h>
 #include <isc/mem.h>
+#include <isc/net.h>
 #include <isc/socket.h>
 #include <isc/file.h>
 #include <isc/lang.h>
@@ -594,6 +597,13 @@ reset_dighost_state(void) {
 	isc_task_api_reset_state();
 	isc_socket_api_reset_state();
 	isc_timer_api_reset_state();
+
+	/* Reset ISC library initialization state */
+	isc_lib_reset_state();
+	isc_random_reset_state();
+	isc_net_reset_state();
+	isc_result_reset_state();
+	isc_hash_reset_state();
 
 	/* Static thread-local pointers (private to dighost.c) */
 	lwctx = NULL;

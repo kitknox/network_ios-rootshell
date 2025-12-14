@@ -180,6 +180,12 @@ isc_hash_calc(const unsigned char *key, unsigned int keylen,
  */
 /*@}*/
 
+void
+isc_hash_reset_state(void);
+/*!<
+ * \brief Reset thread-local state for ios_system reentrant calls.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_HASH_H */

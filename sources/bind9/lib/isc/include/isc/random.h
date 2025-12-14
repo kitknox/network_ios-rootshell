@@ -57,6 +57,12 @@ isc_random_jitter(isc_uint32_t max, isc_uint32_t jitter);
  * This is useful for jittering timer values.
  */
 
+void
+isc_random_reset_state(void);
+/*%<
+ * Reset thread-local state for ios_system reentrant calls.
+ */
+
 ISC_LANG_ENDDECLS
 
 #endif /* ISC_RANDOM_H */

@@ -38,14 +38,14 @@
  *** Globals
  ***/
 
-LIBISC_EXTERNAL_DATA isc_msgcat_t *		isc_msgcat = NULL;
+LIBISC_EXTERNAL_DATA __thread isc_msgcat_t *		isc_msgcat = NULL;
 
 
 /***
  *** Private
  ***/
 
-static isc_once_t		msgcat_once = ISC_ONCE_INIT;
+static __thread isc_once_t		msgcat_once = ISC_ONCE_INIT;
 
 /***
  *** Functions
@@ -84,7 +84,7 @@ isc_lib_initmsgcat(void) {
 }
 
 #ifndef BIND9
-static isc_once_t		register_once = ISC_ONCE_INIT;
+static __thread isc_once_t		register_once = ISC_ONCE_INIT;
 
 static void
 do_register(void) {
@@ -101,3 +101,15 @@ isc_lib_register(void) {
 		      == ISC_R_SUCCESS);
 }
 #endif
+
+void
+isc_lib_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	msgcat_once = ISC_ONCE_INIT;
+	isc_msgcat = NULL;
+#ifndef BIND9
+	register_once = ISC_ONCE_INIT;
+#endif
+}

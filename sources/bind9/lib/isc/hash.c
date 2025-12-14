@@ -399,3 +399,12 @@ isc_hash_calc(const unsigned char *key, unsigned int keylen,
 
 	return (hash_calc(hash, key, keylen, case_sensitive));
 }
+
+void
+isc_hash_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	once = ISC_ONCE_INIT;
+	hash = NULL;
+}

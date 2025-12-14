@@ -36,7 +36,7 @@
 #include <isc/string.h>
 #include <isc/util.h>
 
-static isc_once_t once = ISC_ONCE_INIT;
+static __thread isc_once_t once = ISC_ONCE_INIT;
 
 static void
 initialize_rand(void)
@@ -118,4 +118,12 @@ isc_random_jitter(isc_uint32_t max, isc_uint32_t jitter) {
 
 	isc_random_get(&rnd);
 	return (max - rnd % jitter);
+}
+
+void
+isc_random_reset_state(void) {
+	/*
+	 * Reset thread-local state for ios_system reentrant calls.
+	 */
+	once = ISC_ONCE_INIT;
 }

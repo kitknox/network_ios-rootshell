@@ -27,7 +27,7 @@
 
 ISC_LANG_BEGINDECLS
 
-LIBISC_EXTERNAL_DATA extern isc_msgcat_t *isc_msgcat;
+LIBISC_EXTERNAL_DATA extern __thread isc_msgcat_t *isc_msgcat;
 
 void
 isc_lib_initmsgcat(void);
@@ -43,6 +43,12 @@ isc_lib_register(void);
  * such as memory or event management and handling socket or timer events.
  * An external application that wants to use the ISC library must call this
  * function very early in main().
+ */
+
+void
+isc_lib_reset_state(void);
+/*!<
+ * \brief Reset thread-local state for ios_system reentrant calls.
  */
 
 ISC_LANG_ENDDECLS
