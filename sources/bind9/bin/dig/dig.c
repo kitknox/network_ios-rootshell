@@ -253,13 +253,13 @@ dig_received(int bytes, isc_sockaddr_t *from, dig_query_t *query) {
 
 	if (query->lookup->stats && !short_form) {
 		diff = isc_time_microdiff(&query->time_recv, &query->time_sent);
-		fprintf(thread_stdout, ";; Query time: %ld msec\n", (long int)diff/1000);
-		fprintf(thread_stdout, ";; SERVER: %s(%s)\n", fromtext, query->servname);
-		time(&tnow);
-		tmnow  = *localtime(&tnow);
-		if (strftime(time_str, sizeof(time_str),
-			     "%a %b %d %H:%M:%S %Z %Y", &tmnow) > 0U)
-			fprintf(thread_stdout, ";; WHEN: %s\n", time_str);
+			fprintf(thread_stdout, ";; Query time: %ld msec\n", (long int)diff/1000);
+			fprintf(thread_stdout, ";; SERVER: %s(%s)\n", fromtext, query->servname);
+			time(&tnow);
+			(void)localtime_r(&tnow, &tmnow);
+			if (strftime(time_str, sizeof(time_str),
+				     "%a %b %d %H:%M:%S %Z %Y", &tmnow) > 0U)
+				fprintf(thread_stdout, ";; WHEN: %s\n", time_str);
 		if (query->lookup->doing_xfr) {
 			fprintf(thread_stdout, ";; XFR size: %u records (messages %u, "
 			       "bytes %" ISC_PRINT_QUADFORMAT "u)\n",

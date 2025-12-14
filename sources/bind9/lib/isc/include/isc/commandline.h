@@ -27,17 +27,17 @@
 #include <isc/platform.h>
 
 /*% Index into parent argv vector. */
-LIBISC_EXTERNAL_DATA extern int isc_commandline_index;
+LIBISC_EXTERNAL_DATA extern __thread int isc_commandline_index;
 /*% Character checked for validity. */
-LIBISC_EXTERNAL_DATA extern int isc_commandline_option;
+LIBISC_EXTERNAL_DATA extern __thread int isc_commandline_option;
 /*% Argument associated with option. */
-LIBISC_EXTERNAL_DATA extern char *isc_commandline_argument;
+LIBISC_EXTERNAL_DATA extern __thread char *isc_commandline_argument;
 /*% For printing error messages. */
-LIBISC_EXTERNAL_DATA extern char *isc_commandline_progname;
+LIBISC_EXTERNAL_DATA extern __thread char *isc_commandline_progname;
 /*% Print error message. */
-LIBISC_EXTERNAL_DATA extern isc_boolean_t isc_commandline_errprint;
+LIBISC_EXTERNAL_DATA extern __thread isc_boolean_t isc_commandline_errprint;
 /*% Reset getopt. */
-LIBISC_EXTERNAL_DATA extern isc_boolean_t isc_commandline_reset;
+LIBISC_EXTERNAL_DATA extern __thread isc_boolean_t isc_commandline_reset;
 
 ISC_LANG_BEGINDECLS
 

@@ -140,16 +140,18 @@ static void parse_args(int argc, char *argv[], struct relay **relays,
     usage(argv[0]);
   }
 
-  udphostname = strtok(argv[optind], ":/ ");
-  udpportstr = strtok(NULL, ":/ ");
+  char *udp_saveptr = NULL;
+  udphostname = strtok_r(argv[optind], ":/ ", &udp_saveptr);
+  udpportstr = strtok_r(NULL, ":/ ", &udp_saveptr);
   if (udpportstr == NULL) {
     usage(argv[0]);
   }
-  udpttlstr = strtok(NULL, ":/ ");
+  udpttlstr = strtok_r(NULL, ":/ ", &udp_saveptr);
 
   if (!*is_server) {
-    tcphostname = strtok(tcphostname, ":/ ");
-    tcpportstr = strtok(NULL, ":/ ");
+    char *tcp_saveptr = NULL;
+    tcphostname = strtok_r(tcphostname, ":/ ", &tcp_saveptr);
+    tcpportstr = strtok_r(NULL, ":/ ", &tcp_saveptr);
   }
   else {
     tcphostname = NULL;
@@ -588,6 +590,9 @@ int udptunnel_main(int argc, char *argv[])
   fd_set readfds;
   int max = 0;
   int ok;
+
+  optind = 1;
+  optreset = 1;
 
   parse_args(argc, argv, &relays, &relay_count, &is_server);
 

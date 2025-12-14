@@ -82,10 +82,22 @@
 
 #include "ifconfig.h"
 
-static struct ifaliasreq in_addreq;
-static struct ifreq in_ridreq;
-static char addr_buf[NI_MAXHOST];	/*for getnameinfo()*/
-extern char *f_inet, *f_addr;
+static __thread struct ifaliasreq in_addreq;
+static __thread struct ifreq in_ridreq;
+static __thread char addr_buf[NI_MAXHOST];	/*for getnameinfo()*/
+extern __thread char *f_inet, *f_addr;
+
+static void *
+in_ridreq_ptr(void)
+{
+	return &in_ridreq;
+}
+
+static void *
+in_addreq_ptr(void)
+{
+	return &in_addreq;
+}
 
 static void
 in_status(int s __unused, const struct ifaddrs *ifa)
@@ -155,10 +167,15 @@ in_status(int s __unused, const struct ifaddrs *ifa)
 }
 
 #define SIN(x) ((struct sockaddr_in *) &(x))
-static struct sockaddr_in *sintab[] = {
-	SIN(in_ridreq.ifr_addr), SIN(in_addreq.ifra_addr),
-	SIN(in_addreq.ifra_mask), SIN(in_addreq.ifra_broadaddr)
-};
+static inline struct sockaddr_in **
+in_sintab(void) {
+	static __thread struct sockaddr_in *sintab[4];
+	sintab[0] = SIN(in_ridreq.ifr_addr);
+	sintab[1] = SIN(in_addreq.ifra_addr);
+	sintab[2] = SIN(in_addreq.ifra_mask);
+	sintab[3] = SIN(in_addreq.ifra_broadaddr);
+	return sintab;
+}
 
 static void
 in_getaddr(const char *s, int which)
@@ -166,43 +183,69 @@ in_getaddr(const char *s, int which)
 #ifndef MIN
 #define	MIN(a,b)	((a)<(b)?(a):(b))
 #endif /* MIN */
-	struct sockaddr_in *sin = sintab[which];
-	struct hostent *hp;
-	struct netent *np;
+	struct sockaddr_in *sin = in_sintab()[which];
+	struct addrinfo hints, *res = NULL;
+	int gaierr;
 
 	sin->sin_len = sizeof(*sin);
 	if (which != MASK)
 		sin->sin_family = AF_INET;
 
-	if (which == ADDR) {
-		char *p = NULL;
+	{
+		const char *addrstr = s;
+		char addrbuf_local[NI_MAXHOST];
+		addrbuf_local[0] = '\0';
 
-		if((p = strrchr(s, '/')) != NULL) {
-			/* address is `name/masklen' */
-			int masklen;
-			int ret;
-			struct sockaddr_in *min = sintab[MASK];
-			*p = '\0';
-			ret = sscanf(p+1, "%u", &masklen);
-			if(ret != 1 || (masklen < 0 || masklen > 32)) {
-				*p = '/';
-				errx(1, "%s: bad value", s);
+		if (which == ADDR) {
+			const char *slash = strrchr(s, '/');
+			if (slash != NULL) {
+				unsigned int masklen = 0;
+				int ret = sscanf(slash + 1, "%u", &masklen);
+				if (ret != 1 || masklen > 32) {
+					errx(1, "%s: bad value", s);
+				}
+
+				size_t hostlen = (size_t)(slash - s);
+				if (hostlen == 0 || hostlen >= sizeof(addrbuf_local)) {
+					errx(1, "%s: bad value", s);
+				}
+				memcpy(addrbuf_local, s, hostlen);
+				addrbuf_local[hostlen] = '\0';
+				addrstr = addrbuf_local;
+
+				struct sockaddr_in *min = in_sintab()[MASK];
+				min->sin_len = sizeof(*min);
+				min->sin_addr.s_addr = htonl(~((1ULL << (32 - masklen)) - 1) &
+				                             0xffffffffU);
 			}
-			min->sin_len = sizeof(*min);
-			min->sin_addr.s_addr = htonl(~((1LL << (32 - masklen)) - 1) & 
-				              0xffffffff);
 		}
+
+		if (inet_aton(addrstr, &sin->sin_addr))
+			goto out;
+
+		memset(&hints, 0, sizeof(hints));
+		hints.ai_family = AF_INET;
+		hints.ai_socktype = SOCK_STREAM;
+	#ifdef AI_ADDRCONFIG
+		hints.ai_flags = AI_ADDRCONFIG;
+	#endif
+		gaierr = getaddrinfo(addrstr, NULL, &hints, &res);
+		if (gaierr != 0 || res == NULL) {
+			errx(1, "%s: bad value", s);
+		}
+
+		if (res->ai_family == AF_INET &&
+		    res->ai_addrlen >= (socklen_t)sizeof(struct sockaddr_in)) {
+			struct sockaddr_in *rsin = (struct sockaddr_in *)res->ai_addr;
+			sin->sin_addr = rsin->sin_addr;
+		}
+		freeaddrinfo(res);
+		res = NULL;
+	out:
+		;
 	}
 
-	if (inet_aton(s, &sin->sin_addr))
-		return;
-	if ((hp = gethostbyname(s)) != 0)
-		bcopy(hp->h_addr, (char *)&sin->sin_addr, 
-		    MIN(hp->h_length, sizeof(sin->sin_addr)));
-	else if ((np = getnetbyname(s)) != 0)
-		sin->sin_addr = inet_makeaddr(np->n_net, INADDR_ANY);
-	else
-		errx(1, "%s: bad value", s);
+	return;
 #undef MIN
 }
 
@@ -353,11 +396,11 @@ static struct afswtch af_inet = {
 	.af_setrouter	= in_set_router,
 #if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
 	.af_routermode	= in_routermode,
-#endif
+	#endif
 	.af_difaddr	= SIOCDIFADDR,
 	.af_aifaddr	= SIOCAIFADDR,
-	.af_ridreq	= &in_ridreq,
-	.af_addreq	= &in_addreq,
+	.af_ridreq	= in_ridreq_ptr,
+	.af_addreq	= in_addreq_ptr,
 };
 
 static __constructor void

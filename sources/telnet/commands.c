@@ -84,6 +84,10 @@ __FBSDID("$FreeBSD: src/contrib/telnet/telnet/commands.c,v 1.35 2005/02/28 12:46
 
 #include "ios_error.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #ifndef       MAXHOSTNAMELEN
 #define       MAXHOSTNAMELEN 256
 #endif
@@ -2512,19 +2516,24 @@ tn(int argc, char *argv[])
         freeaddrinfo(src_res0);
     cmdrc(hostp, hostname);
  af_unix:    
-    connected = 1;
-    if (autologin && user == NULL) {
-	struct passwd *pw;
+	    connected = 1;
+	    if (autologin && user == NULL) {
+		struct passwd pwbuf;
+		struct passwd *pw = NULL;
+		char pwstrbuf[4096];
 
-	user = getenv("USER");
-	if (user == NULL ||
-	    ((pw = getpwnam(user)) && pw->pw_uid != getuid())) {
-		if ((pw = getpwuid(getuid())))
-			user = pw->pw_name;
-		else
-			user = NULL;
-	}
-    }
+		user = getenv("USER");
+		if (user == NULL ||
+		    ((getpwnam_r(user, &pwbuf, pwstrbuf, sizeof(pwstrbuf), &pw) == 0) &&
+		     pw != NULL && pw->pw_uid != getuid())) {
+			pw = NULL;
+			if (getpwuid_r(getuid(), &pwbuf, pwstrbuf, sizeof(pwstrbuf), &pw) == 0 &&
+			    pw != NULL)
+				user = pw->pw_name;
+			else
+				user = NULL;
+		}
+	    }
     if (user) {
 	env_define((unsigned char*)"USER", (unsigned char*)user);
 	env_export((unsigned char*)"USER");
@@ -2647,12 +2656,14 @@ command(int top, const char *tbuf, int cnt)
     Command *c;
 
     setcommandmode();
-    if (!top) {
-	putchar('\n');
-    } else {
-	(void) signal(SIGINT, SIG_DFL);
-	(void) signal(SIGQUIT, SIG_DFL);
-    }
+	    if (!top) {
+		putchar('\n');
+	    } else {
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGINT, SIG_DFL);
+		(void) signal(SIGQUIT, SIG_DFL);
+	#endif
+	    }
     for (;;) {
 	if (rlogin == _POSIX_VDISABLE)
 		fprintf(thread_stdout, "%s> ", prompt);

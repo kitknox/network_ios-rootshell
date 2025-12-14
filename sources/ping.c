@@ -307,14 +307,12 @@ __thread int32_t thiszone;		/* seconds offset from gmt to local time */
 extern int32_t gmt2local(time_t);
 static void pr_currenttime(void);
 
-static int longopt_flag = 0;  /* Reset at start of ping_main - not TLS due to longopts initializer */
-
 #define	LOF_CONNECT	0x01
 #define	LOF_PRTIME	0x02
 
 static const struct option longopts[] = {
-	{ "apple-connect", no_argument, &longopt_flag, LOF_CONNECT },
-	{ "apple-time", no_argument, &longopt_flag, LOF_PRTIME },
+	{ "apple-connect", no_argument, NULL, LOF_CONNECT },
+	{ "apple-time", no_argument, NULL, LOF_PRTIME },
 	{ NULL, 0, NULL, 0 }
 };
 
@@ -324,10 +322,11 @@ ping_main(int argc, char *const *argv)
 	struct sockaddr_in from, sock_in;
 	struct in_addr ifaddr;
 	struct timeval last, intvl;
+	struct timeval alarm_deadline;
+	int have_alarm_deadline = 0;
 	struct iovec iov;
 	struct ip *ip;
 	struct msghdr msg;
-	struct sigaction si_sa;
 	size_t sz;
 	u_char *datap, packet[IP_MAXPACKET] __attribute__((aligned(4)));
 	char *ep, *source, *target, *payload;
@@ -353,10 +352,9 @@ ping_main(int argc, char *const *argv)
 #endif
     bool valid;
     
-    // Init all local variables:
-    options = 0;
-    longopt_flag = 0;
-    mx_dup_ck = MAX_DUP_CHK;
+	    // Init all local variables:
+	    options = 0;
+	    mx_dup_ck = MAX_DUP_CHK;
 
     /* counters */
     nmissedmax = 0;        /* max value of ntransmitted - nreceived - 1 */
@@ -418,6 +416,9 @@ ping_main(int argc, char *const *argv)
         err(EX_NOPERM, "setuid() failed");
     }
 	uid = getuid();
+
+	optind = 1;
+	optreset = 1;
 
 	alarmtimeout = df = preload = tos = 0;
 
@@ -669,8 +670,8 @@ ping_main(int argc, char *const *argv)
 			mttl = ultmp;
 			options |= F_MTTL;
 			break;
-		case 't':
-			alarmtimeout = strtoul(optarg, &ep, 0);
+			case 't':
+				alarmtimeout = strtoul(optarg, &ep, 0);
             if ((alarmtimeout < 1) || (alarmtimeout == ULONG_MAX)) {
 				errx(EX_USAGE,
                      "ping: invalid timeout: `%s'\n",
@@ -681,8 +682,7 @@ ping_main(int argc, char *const *argv)
                      "ping: invalid timeout: `%s' > %d\n",
 				    optarg, MAXALARM);
             }
-			alarm((unsigned int)alarmtimeout);
-			break;
+				break;
 		case 'v':
 			options |= F_VERBOSE;
 			break;
@@ -703,20 +703,13 @@ ping_main(int argc, char *const *argv)
 				errx(EX_USAGE, "invalid TOS: `%s'", optarg);
             }
 			break;
-		case 0:
-			switch (longopt_flag) {
-				case LOF_CONNECT:
-					options |= F_CONNECT;
-					break;
-				case LOF_PRTIME:
-					options |= F_PRTIME;
-					thiszone = gmt2local(0);
-					break;
-				default:
-					break;
-			}
-			longopt_flag = 0;
-			break;
+			case LOF_CONNECT:
+				options |= F_CONNECT;
+				break;
+			case LOF_PRTIME:
+				options |= F_PRTIME;
+				thiszone = gmt2local(0);
+				break;
 		default:
 			usage();
 		}
@@ -1079,44 +1072,10 @@ ping_main(int argc, char *const *argv)
 	}
 
 	/*
-	 * rdar://25829310
-	 *
-	 * Clear blocked signals inherited from the parent
+	 * ios_system executes commands concurrently in-process.
+	 * Avoid installing process-wide signal handlers or using SIGALRM.
+	 * Timeouts are handled in the receive loop via a wall-clock deadline.
 	 */
-	sigset_t newset;
-	sigemptyset(&newset);
-    if (sigprocmask(SIG_SETMASK, &newset, NULL) != 0) {
-		err(EX_OSERR, "sigprocmask(newset)");
-    }
-
-	/*
-	 * Use sigaction() instead of signal() to get unambiguous semantics,
-	 * in particular with SA_RESTART not set.
-	 */
-
-	sigemptyset(&si_sa.sa_mask);
-	si_sa.sa_flags = 0;
-
-	si_sa.sa_handler = stopit;
-	if (sigaction(SIGINT, &si_sa, 0) == -1) {
-		err(EX_OSERR, "sigaction SIGINT");
-	}
-	si_sa.sa_handler = stopit;
-	if (sigaction(SIGQUIT, &si_sa, 0) == -1) {
-		err(EX_OSERR, "sigaction SIGQUIT");
-	}
-    
-	si_sa.sa_handler = status;
-	if (sigaction(SIGINFO, &si_sa, 0) == -1) {
-		err(EX_OSERR, "sigaction SIGINFO");
-	}
-
-	if (alarmtimeout > 0) {
-		si_sa.sa_handler = stopit;
-        if (sigaction(SIGALRM, &si_sa, 0) == -1) {
-			err(EX_OSERR, "sigaction SIGALRM");
-        }
-	}
 
 	bzero(&msg, sizeof(msg));
 	msg.msg_name = (caddr_t)&from;
@@ -1137,6 +1096,11 @@ ping_main(int argc, char *const *argv)
 			pinger();
 	}
 	(void)gettimeofday(&last, NULL);
+	if (alarmtimeout > 0) {
+		(void)gettimeofday(&alarm_deadline, NULL);
+		alarm_deadline.tv_sec += (time_t)alarmtimeout;
+		have_alarm_deadline = 1;
+	}
 
 	if (options & F_FLOOD) {
 		intvl.tv_sec = 0;
@@ -1157,10 +1121,17 @@ ping_main(int argc, char *const *argv)
         if ((unsigned)s >= FD_SETSIZE) {
 			errx(EX_OSERR, "descriptor too large");
         }
-		FD_ZERO(&rfds);
-		FD_SET(s, &rfds);
-		(void)gettimeofday(&now, NULL);
-		timeout.tv_sec = last.tv_sec + intvl.tv_sec - now.tv_sec;
+			FD_ZERO(&rfds);
+			FD_SET(s, &rfds);
+			(void)gettimeofday(&now, NULL);
+			if (have_alarm_deadline &&
+			    (now.tv_sec > alarm_deadline.tv_sec ||
+			     (now.tv_sec == alarm_deadline.tv_sec &&
+			      now.tv_usec >= alarm_deadline.tv_usec))) {
+				finish_up = 1;
+				break;
+			}
+			timeout.tv_sec = last.tv_sec + intvl.tv_sec - now.tv_sec;
 		timeout.tv_usec = last.tv_usec + intvl.tv_usec - now.tv_usec;
 		while (timeout.tv_usec < 0) {
 			timeout.tv_usec += 1000000;
@@ -1795,14 +1766,12 @@ check_status(void)
 static void
 finish(void)
 {
-    // Unregister this instance from the signal handler registry
-    ping_unregister_instance();
+	    // Unregister this instance from the signal handler registry
+	    ping_unregister_instance();
 
-    (void)signal(SIGINT, SIG_IGN);
-    (void)signal(SIGALRM, SIG_IGN);
-    (void)putchar('\n');
-    (void)fflush(thread_stdout);
-    (void)fprintf(thread_stdout, "--- %s ping statistics ---\n", hostname);
+	    (void)putchar('\n');
+	    (void)fflush(thread_stdout);
+	    (void)fprintf(thread_stdout, "--- %s ping statistics ---\n", hostname);
     (void)fprintf(thread_stdout, "%ld packets transmitted, ", ntransmitted);
     (void)fprintf(thread_stdout, "%ld packets received, ", nreceived);
     if (nrepeats)

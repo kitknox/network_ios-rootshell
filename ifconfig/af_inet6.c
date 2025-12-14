@@ -93,14 +93,14 @@
 
 #include "ifconfig.h"
 
-extern	char *f_inet6, *f_addr;
+extern	__thread char *f_inet6, *f_addr;
 
 #define ND6BITS "\020\001PERFORMNUD\002ACCEPT_RTADV\003PREFER_SOURCE" \
 	"\004IFDISABLED\005DONT_SET_IFROUTE\006PROXY_PREFIXES" \
 	"\007IGNORE_NA\010INSECURE\011REPLICATED\012DAD"
 
-static	struct in6_ifreq in6_ridreq;
-static	struct in6_aliasreq in6_addreq = 
+static	__thread struct in6_ifreq in6_ridreq;
+static	__thread struct in6_aliasreq in6_addreq = 
   { { 0 }, 
     { 0 }, 
     { 0 }, 
@@ -117,9 +117,21 @@ static __thread int ip6lifetime = 0;
 static	void in6_fillscopeid(struct sockaddr_in6 *sin6);
 static	int prefix(void *, int);
 static	char *sec2str(time_t);
-static	int explicit_prefix = 0;
+static	__thread int explicit_prefix = 0;
 
-static	char addr_buf[MAXHOSTNAMELEN *2 + 1];	/*for getnameinfo()*/
+static	__thread char addr_buf[MAXHOSTNAMELEN *2 + 1];	/*for getnameinfo()*/
+
+static void *
+in6_ridreq_ptr(void)
+{
+	return &in6_ridreq;
+}
+
+static void *
+in6_addreq_ptr(void)
+{
+	return &in6_addreq;
+}
 
 static void
 setifprefixlen(const char *addr, int dummy __unused, int s,
@@ -400,15 +412,20 @@ in6_status(int s __unused, const struct ifaddrs *ifa)
 }
 
 #define	SIN6(x) ((struct sockaddr_in6 *) &(x))
-static struct	sockaddr_in6 *sin6tab[] = {
-	SIN6(in6_ridreq.ifr_addr), SIN6(in6_addreq.ifra_addr),
-	SIN6(in6_addreq.ifra_prefixmask), SIN6(in6_addreq.ifra_dstaddr)
-};
+static inline struct sockaddr_in6 **
+in6_sin6tab(void) {
+	static __thread struct sockaddr_in6 *sin6tab[4];
+	sin6tab[0] = SIN6(in6_ridreq.ifr_addr);
+	sin6tab[1] = SIN6(in6_addreq.ifra_addr);
+	sin6tab[2] = SIN6(in6_addreq.ifra_prefixmask);
+	sin6tab[3] = SIN6(in6_addreq.ifra_dstaddr);
+	return sin6tab;
+}
 
 static void
 in6_getprefix(const char *plen, int which)
 {
-	struct sockaddr_in6 *sin = sin6tab[which];
+	struct sockaddr_in6 *sin = in6_sin6tab()[which];
 	u_char *cp;
 	int len = atoi(plen);
 
@@ -430,7 +447,7 @@ in6_getprefix(const char *plen, int which)
 static void
 in6_getaddr(const char *s, int which)
 {
-	struct sockaddr_in6 *sin = sin6tab[which];
+	struct sockaddr_in6 *sin = in6_sin6tab()[which];
 	struct addrinfo hints, *res;
 	int error = -1;
 
@@ -440,11 +457,21 @@ in6_getaddr(const char *s, int which)
 	if (which != MASK)
 		sin->sin6_family = AF_INET6;
 
+	const char *addrstr = s;
+	char addrbuf_local[MAXHOSTNAMELEN * 2 + 1];
+	addrbuf_local[0] = '\0';
+
 	if (which == ADDR) {
-		char *p = NULL;
-		if((p = strrchr(s, '/')) != NULL) {
-			*p = '\0';
-			in6_getprefix(p + 1, MASK);
+		const char *slash = strrchr(s, '/');
+		if (slash != NULL) {
+			size_t hostlen = (size_t)(slash - s);
+			if (hostlen == 0 || hostlen >= sizeof(addrbuf_local)) {
+				errx(1, "%s: bad value", s);
+			}
+			memcpy(addrbuf_local, s, hostlen);
+			addrbuf_local[hostlen] = '\0';
+			addrstr = addrbuf_local;
+			in6_getprefix(slash + 1, MASK);
 			explicit_prefix = 1;
 		}
 	}
@@ -452,13 +479,15 @@ in6_getaddr(const char *s, int which)
 	if (sin->sin6_family == AF_INET6) {
 		bzero(&hints, sizeof(struct addrinfo));
 		hints.ai_family = AF_INET6;
-		error = getaddrinfo(s, NULL, &hints, &res);
+		error = getaddrinfo(addrstr, NULL, &hints, &res);
 	}
 	if (error != 0) {
-		if (inet_pton(AF_INET6, s, &sin->sin6_addr) != 1)
+		if (inet_pton(AF_INET6, addrstr, &sin->sin6_addr) != 1)
 			errx(1, "%s: bad value", s);
-	} else
+	} else {
 		bcopy(res->ai_addr, sin, res->ai_addrlen);
+		freeaddrinfo(res);
+	}
 }
 
 static int
@@ -488,7 +517,7 @@ prefix(void *val, int size)
 static char *
 sec2str(time_t total)
 {
-	static char result[256];
+	static __thread char result[256];
 	int days, hours, mins, secs;
 	int first = 1;
 	char *p = result;
@@ -767,8 +796,8 @@ static struct afswtch af_inet6 = {
 #endif
 	.af_difaddr	= SIOCDIFADDR_IN6,
 	.af_aifaddr	= SIOCAIFADDR_IN6,
-	.af_ridreq	= &in6_ridreq,
-	.af_addreq	= &in6_addreq,
+	.af_ridreq	= in6_ridreq_ptr,
+	.af_addreq	= in6_addreq_ptr,
 };
 
 static void

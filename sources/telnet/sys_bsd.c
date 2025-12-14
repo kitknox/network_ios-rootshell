@@ -53,6 +53,9 @@ __FBSDID("$FreeBSD: src/contrib/telnet/telnet/sys_bsd.c,v 1.12 2003/05/04 02:54:
 #include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include "arpa_telnet.h"
 
 #include "ring.h"
@@ -590,19 +593,27 @@ TerminalNewMode(int f)
 	onoff = 1;
     }
 
-    if (f != -1) {
-#ifdef  SIGINT
-	(void) signal(SIGINT, intr);
-#endif
-#ifdef  SIGQUIT
-	(void) signal(SIGQUIT, intr2);
-#endif
-#ifdef	SIGTSTP
-	(void) signal(SIGTSTP, susp);
-#endif	/* SIGTSTP */
-#ifdef	SIGINFO
-	(void) signal(SIGINFO, ayt);
-#endif
+	    if (f != -1) {
+	#ifdef  SIGINT
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGINT, intr);
+	#endif
+	#endif
+	#ifdef  SIGQUIT
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGQUIT, intr2);
+	#endif
+	#endif
+	#ifdef	SIGTSTP
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGTSTP, susp);
+	#endif
+	#endif	/* SIGTSTP */
+	#ifdef	SIGINFO
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGINFO, ayt);
+	#endif
+	#endif
 #if	defined(USE_TERMIO) && defined(NOKERNINFO)
 	tmp_tc.c_lflag |= NOKERNINFO;
 #endif
@@ -641,24 +652,32 @@ TerminalNewMode(int f)
 	if (tc.t_brkc == (cc_t)(_POSIX_VDISABLE))
 		tc.t_brkc = esc;
 #endif
-    } else {
-#ifdef	SIGINFO
-	(void) signal(SIGINFO, (void (*)(int))ayt_status);
-#endif
-#ifdef  SIGINT
-	(void) signal(SIGINT, SIG_DFL);
-#endif
-#ifdef  SIGQUIT
-	(void) signal(SIGQUIT, SIG_DFL);
-#endif
-#ifdef	SIGTSTP
-	(void) signal(SIGTSTP, SIG_DFL);
-# ifndef SOLARIS
-	(void) sigsetmask(sigblock(0) & ~(1<<(SIGTSTP-1)));
-# else	/* SOLARIS */
-	(void) sigrelse(SIGTSTP);
-# endif	/* SOLARIS */
-#endif	/* SIGTSTP */
+	    } else {
+	#ifdef	SIGINFO
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGINFO, (void (*)(int))ayt_status);
+	#endif
+	#endif
+	#ifdef  SIGINT
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGINT, SIG_DFL);
+	#endif
+	#endif
+	#ifdef  SIGQUIT
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGQUIT, SIG_DFL);
+	#endif
+	#endif
+	#ifdef	SIGTSTP
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+		(void) signal(SIGTSTP, SIG_DFL);
+	# ifndef SOLARIS
+		(void) sigsetmask(sigblock(0) & ~(1<<(SIGTSTP-1)));
+	# else	/* SOLARIS */
+		(void) sigrelse(SIGTSTP);
+	# endif	/* SOLARIS */
+	#endif
+	#endif	/* SIGTSTP */
 #ifndef USE_TERMIO
 	ltc = oltc;
 	tc = otc;
@@ -883,6 +902,7 @@ ayt(int sig __unused)
 void
 sys_telnet_init(void)
 {
+  #if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
     (void) signal(SIGINT, intr);
     (void) signal(SIGQUIT, intr2);
     (void) signal(SIGPIPE, deadpeer);
@@ -895,6 +915,7 @@ sys_telnet_init(void)
 #ifdef	SIGINFO
     (void) signal(SIGINFO, ayt);
 #endif
+  #endif
 
     setconnmode(0);
 

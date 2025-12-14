@@ -139,42 +139,37 @@ static __thread int	oflag;					/* set options after connect/bind */
 static __thread int	tcp_conn_adaptive_rtimo;		/* Value of TCP adaptive timeout */
 static __thread int	tcp_conn_adaptive_wtimo;		/* Value of TCP adaptive timeout */
 
-static int		pid_flag = 0;			/* delegated pid */
-static const char	*pid_optarg = NULL;		/* delegated pid option */
-static __thread pid_t		pid = -1;			/* value of delegated pid */
+	static __thread const char	*pid_optarg = NULL;		/* delegated pid option */
+	static __thread pid_t		pid = -1;			/* value of delegated pid */
 
-static int		uuid_flag = 0;			/* delegated uuid */
-static const char	*uuid_optarg = NULL;		/* delegated uuid option */
-static __thread uuid_t	uuid;					/* value of delegated uuid */
+	static __thread const char	*uuid_optarg = NULL;		/* delegated uuid option */
+	static __thread uuid_t	uuid;					/* value of delegated uuid */
 
-static int		extbkidle_flag = 0;		/* extended background idle mode */
+	static __thread int		extbkidle_flag = 0;		/* extended background idle mode */
 
-static int		nowakefromsleep_flag = 0;	/* extended background idle mode */
+	static __thread int		nowakefromsleep_flag = 0;	/* extended background idle mode */
 
-static int		ecn_mode_flag = 0;		/* ECN mode option */
-static const char	*ecn_mode_optarg = NULL;	/* ECN mode option */
-static __thread int		ecn_mode = -1;			/* TCP_ECN_MODE value  */
+	static __thread const char	*ecn_mode_optarg = NULL;	/* ECN mode option */
+	static __thread int		ecn_mode = -1;			/* TCP_ECN_MODE value  */
 
-static int		kao_flag;				/* Keep Alive Offload option */
-static const char	*kao_optarg;				/* Keep Alive Offload option */
-static __thread int		kao = -1;				/* Keep Alive Offload value */
+	static __thread const char	*kao_optarg;				/* Keep Alive Offload option */
+	static __thread int		kao = -1;				/* Keep Alive Offload value */
 
 static __thread int		Tflag = -1;			/* IP Type of Service */
 
-static int		netsvctype_flag = 0;		/* Network service type  */
-static const char	*netsvctype_optarg = NULL;	/* Network service type option string */
-static __thread int	netsvctype = -1;			/* SO_NET_SERVICE_TYPE value */
+	static __thread const char	*netsvctype_optarg = NULL;	/* Network service type option string */
+	static __thread int	netsvctype = -1;			/* SO_NET_SERVICE_TYPE value */
 #endif /* __APPLE__ */
 
 static __thread int srcroute = 0;				/* Source routing IPv4/IPv6 options */
 static __thread char *srcroute_hosts = NULL;
 
 /* Variables for receiving socket events */
-static int sockev = 0;
-static pthread_t sockev_thread;
+static __thread int sockev = 0;
+static __thread pthread_t sockev_thread;
 void* sockev_receive(void *arg);
 
-static int notify_ack = 0;
+static __thread int notify_ack = 0;
 
 __thread int use_flowadv = 1;
 static __thread int timeout = -1;
@@ -199,6 +194,18 @@ int	showconninfo(int, sae_connid_t);
 void	showmpinfo(int);
 
 extern int sourceroute(struct addrinfo *, char *, char **, int *, int *, int *);
+
+enum {
+	IOS_NC_OPT_DELEGATE_PID = 1000,
+	IOS_NC_OPT_DELEGATE_UUID,
+	IOS_NC_OPT_EXT_BK_IDLE,
+	IOS_NC_OPT_NOWAKEFROMSLEEP,
+	IOS_NC_OPT_ECN,
+	IOS_NC_OPT_KAO,
+	IOS_NC_OPT_SOCKEV,
+	IOS_NC_OPT_NOTIFY_ACK,
+	IOS_NC_OPT_NETSVCTYPE,
+};
 
 const struct option long_options[] =
 {
@@ -240,8 +247,8 @@ const struct option long_options[] =
 #endif /* __APPLE__ */
 	{ "apple-resvd-10",	required_argument,	NULL,	'p' },
 #ifdef __APPLE__
-	{ "apple-delegate-pid",	required_argument,	&pid_flag, 1 },
-	{ "apple-delegate-uuid",required_argument,	&uuid_flag, 1 },
+		{ "apple-delegate-pid",	required_argument,	NULL,	IOS_NC_OPT_DELEGATE_PID },
+		{ "apple-delegate-uuid",required_argument,	NULL,	IOS_NC_OPT_DELEGATE_UUID },
 #endif /* __APPLE__ */
 	{ "apple-resvd-11",	no_argument,		NULL,	'r' },
 	{ "apple-resvd-12",	required_argument,	NULL,	's' },
@@ -257,15 +264,15 @@ const struct option long_options[] =
 	{ "apple-resvd-19",	required_argument,	NULL,	'X' },
 	{ "apple-resvd-20",	required_argument,	NULL,	'x' },
 	{ "apple-resvd-21",	no_argument,		NULL,	'z' },
-	{ "apple-ext-bk-idle",	no_argument,		&extbkidle_flag, 1 },
-	{ "apple-nowakefromsleep",	no_argument,	&nowakefromsleep_flag, 1 },
-	{ "apple-ecn",		required_argument,	&ecn_mode_flag, 1 },
-	{ "apple-kao",		required_argument,	&kao_flag, 1 },
-	{ "apple-sockev",	no_argument,		&sockev, 1},
-	{ "apple-notify-ack",	no_argument,		&notify_ack, 1},
-	{ "apple-netsvctype",	required_argument,	&netsvctype_flag, 1},
-	{ NULL,			0,			NULL,	0 }
-};
+		{ "apple-ext-bk-idle",	no_argument,		NULL,	IOS_NC_OPT_EXT_BK_IDLE },
+		{ "apple-nowakefromsleep",	no_argument,	NULL,	IOS_NC_OPT_NOWAKEFROMSLEEP },
+		{ "apple-ecn",		required_argument,	NULL,	IOS_NC_OPT_ECN },
+		{ "apple-kao",		required_argument,	NULL,	IOS_NC_OPT_KAO },
+		{ "apple-sockev",	no_argument,		NULL,	IOS_NC_OPT_SOCKEV },
+		{ "apple-notify-ack",	no_argument,		NULL,	IOS_NC_OPT_NOTIFY_ACK },
+		{ "apple-netsvctype",	required_argument,	NULL,	IOS_NC_OPT_NETSVCTYPE },
+		{ NULL,			0,			NULL,	0 }
+	};
 
 
 void initializeFlags() {
@@ -290,24 +297,19 @@ void initializeFlags() {
     Kflag = Fflag = Gflag = tcp_conn_timeout = Hflag = tcp_conn_keepidle = 0;
     Iflag = tcp_conn_keepintvl = Jflag = tcp_conn_keepcnt = Lflag = 0;
     Mflag = Nflag = oflag = tcp_conn_adaptive_rtimo = tcp_conn_adaptive_wtimo = 0;
-    pid_flag = 0;            /* delegated pid */
     pid_optarg = NULL;        /* delegated pid option */
     pid = -1;            /* value of delegated pid */
-    uuid_flag = 0;            /* delegated uuid */
     uuid_optarg = NULL;        /* delegated uuid option */
     // uuid = 0;                    /* value of delegated uuid */
     extbkidle_flag = 0;        /* extended background idle mode */
     nowakefromsleep_flag = 0;    /* extended background idle mode */
-    ecn_mode_flag = 0;        /* ECN mode option */
     ecn_mode_optarg = NULL;    /* ECN mode option */
     ecn_mode = -1;            /* TCP_ECN_MODE value  */
     
-    kao_flag = 0;                /* Keep Alive Offload option */
     kao_optarg = NULL;                /* Keep Alive Offload option */
     kao = -1;                /* Keep Alive Offload value */
     
     Tflag = -1;            /* IP Type of Service */
-    netsvctype_flag = 0;        /* Network service type  */
     netsvctype_optarg = NULL;    /* Network service type option string */
     netsvctype = -1;            /* SO_NET_SERVICE_TYPE value */
 #endif /* __APPLE__ */
@@ -317,7 +319,7 @@ void initializeFlags() {
     
     /* Variables for receiving socket events */
     sockev = 0;
-    sockev_thread = 0;
+    memset(&sockev_thread, 0, sizeof(sockev_thread));
     notify_ack = 0;
     
     use_flowadv = 1;
@@ -340,6 +342,8 @@ netcat_main(int argc, char *argv[])
 
     // iOS: initialize flags in case we run the command several times
     initializeFlags();
+	optind = 1;
+	optreset = 1;
     
 	ret = 1;
 	s = 0;
@@ -545,30 +549,32 @@ netcat_main(int argc, char *argv[])
 			Sflag = 1;
 			break;
 #endif /* !__APPLE__ */
-		case 0:
-#ifdef __APPLE__
-			if (pid_flag) {
-				pid_optarg = optarg;
-				pid_flag = 0;
-			}
-
-			if (uuid_flag) {
-				uuid_optarg = optarg;
-				uuid_flag = 0;
-			}
-			if (ecn_mode_flag) {
-				ecn_mode_optarg = optarg;
-				ecn_mode_flag = 0;
-			}
-			if (netsvctype_flag != 0) {
-				netsvctype_optarg = optarg;
-				netsvctype_flag = 0;
-			}
-			if (kao_flag != 0) {
-				kao_optarg = optarg;
-				kao_flag = 0;
-			}
-#endif /* __APPLE__ */
+		case IOS_NC_OPT_DELEGATE_PID:
+			pid_optarg = optarg;
+			break;
+		case IOS_NC_OPT_DELEGATE_UUID:
+			uuid_optarg = optarg;
+			break;
+		case IOS_NC_OPT_EXT_BK_IDLE:
+			extbkidle_flag = 1;
+			break;
+		case IOS_NC_OPT_NOWAKEFROMSLEEP:
+			nowakefromsleep_flag = 1;
+			break;
+		case IOS_NC_OPT_ECN:
+			ecn_mode_optarg = optarg;
+			break;
+		case IOS_NC_OPT_KAO:
+			kao_optarg = optarg;
+			break;
+		case IOS_NC_OPT_SOCKEV:
+			sockev = 1;
+			break;
+		case IOS_NC_OPT_NOTIFY_ACK:
+			notify_ack = 1;
+			break;
+		case IOS_NC_OPT_NETSVCTYPE:
+			netsvctype_optarg = optarg;
 			break;
 		default:
 			usage(1);

@@ -121,27 +121,28 @@ __unused static const char copyright[] =
  * should pay special attention to interprete the value.
  * (.e.g. little/big endian difference in the structure.)
  */
-struct	ifreq ifr;
+__thread struct	ifreq ifr;
 
-char	name[IFNAMSIZ];
-int	setaddr;
-int	setmask;
-int	doalias;
-int	clearaddr;
-int	newaddr = 1;
-int	noload;
-int all;
+__thread char	name[IFNAMSIZ];
+__thread int	setaddr;
+__thread int	setmask;
+__thread int	doalias;
+__thread int	clearaddr;
+__thread int	newaddr = 1;
+__thread int	noload;
+__thread int all;
 
-int bond_details = 0;
-int	supmedia = 0;
+__thread int allmedia = 0;
+__thread int bond_details = 0;
+__thread int	supmedia = 0;
 #if TARGET_OS_EMBEDDED
-int	verbose = 1;
-int	showrtref = 1;
+__thread int	verbose = 1;
+__thread int	showrtref = 1;
 #else /* !TARGET_OS_EMBEDDED */
-int	verbose = 0;
-int	showrtref = 0;
+__thread int	verbose = 0;
+__thread int	showrtref = 0;
 #endif /* !TARGET_OS_EMBEDDED */
-int	printkeys = 0;		/* Print keying material for interfaces. */
+__thread int	printkeys = 0;		/* Print keying material for interfaces. */
 
 static	int ifconfig(int argc, char *const *argv, int iscreate,
 		const struct afswtch *afp);
@@ -166,7 +167,7 @@ static struct afswtch *af_getbyfamily(int af);
 static void af_other_status(int);
 
 /* Formatter Strings */
-char	*f_inet, *f_inet6, *f_ether, *f_addr;
+__thread char	*f_inet, *f_inet6, *f_ether, *f_addr;
 
 static void freeformat(void);
 static void setformat(char *input);
@@ -219,6 +220,9 @@ ifconfig_main(int argc, char *argv[])
 	size_t iflen;
 	bool is_regex = false;
 	regex_t if_reg = {};
+
+	optind = 1;
+	optreset = 1;
 
 	all = downonly = uponly = namesonly = noload = 0;
 
@@ -675,8 +679,14 @@ top:
 		}
 	}
 	if (clearaddr) {
-		strlcpy(afp->af_ridreq, name, sizeof ifr.ifr_name);
-		ret = ioctl(s, afp->af_difaddr, afp->af_ridreq);
+		void *ridreq = afp->af_ridreq ? afp->af_ridreq() : NULL;
+		if (ridreq != NULL) {
+			strlcpy(ridreq, name, sizeof ifr.ifr_name);
+			ret = ioctl(s, afp->af_difaddr, ridreq);
+		} else {
+			ret = -1;
+			errno = EINVAL;
+		}
 		if (ret < 0) {
 			if (errno == EADDRNOTAVAIL && (doalias >= 0)) {
 				/* means no previous address for interface */
@@ -692,9 +702,15 @@ top:
 		}
 	}
 	if (newaddr && (setaddr || setmask)) {
-		strlcpy(afp->af_addreq, name, sizeof ifr.ifr_name);
-		if (ioctl(s, afp->af_aifaddr, afp->af_addreq) < 0)
+		void *addreq = afp->af_addreq ? afp->af_addreq() : NULL;
+		if (addreq == NULL) {
+			errno = EINVAL;
 			Perror("ioctl (SIOCAIFADDR)");
+		} else {
+			strlcpy(addreq, name, sizeof ifr.ifr_name);
+			if (ioctl(s, afp->af_aifaddr, addreq) < 0)
+				Perror("ioctl (SIOCAIFADDR)");
+		}
 	}
 
 	close(s);
@@ -792,19 +808,20 @@ setifipdst(const char *addr, int dummy __unused, int s,
 static void
 notealias(const char *addr, int param, int s, const struct afswtch *afp)
 {
-#define rqtosa(x) (&(((struct ifreq *)(afp->x))->ifr_addr))
 	if (setaddr && doalias == 0 && param < 0)
-		if (afp->af_addreq != NULL && afp->af_ridreq != NULL)
-			bcopy((caddr_t)rqtosa(af_addreq),
-			      (caddr_t)rqtosa(af_ridreq),
-			      rqtosa(af_addreq)->sa_len);
+		if (afp->af_addreq != NULL && afp->af_ridreq != NULL) {
+			struct ifreq *addreq = (struct ifreq *)afp->af_addreq();
+			struct ifreq *ridreq = (struct ifreq *)afp->af_ridreq();
+			struct sockaddr *addsa = &addreq->ifr_addr;
+			struct sockaddr *ridsa = &ridreq->ifr_addr;
+			bcopy((caddr_t)addsa, (caddr_t)ridsa, addsa->sa_len);
+		}
 	doalias = param;
 	if (param < 0) {
 		clearaddr = 1;
 		newaddr = 0;
 	} else
 		clearaddr = 0;
-#undef rqtosa
 }
 
 /*ARGSUSED*/

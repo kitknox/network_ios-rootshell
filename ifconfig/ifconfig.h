@@ -140,8 +140,8 @@ struct afswtch {
 	void		(*af_postproc)(int s, const struct afswtch *);
 	u_long		af_difaddr;	/* set dst if address ioctl */
 	u_long		af_aifaddr;	/* set if address ioctl */
-	void		*af_ridreq;	/* */
-	void		*af_addreq;	/* */
+	void		*(*af_ridreq)(void);
+	void		*(*af_addreq)(void);
 	struct afswtch	*af_next;
 
 	/* XXX doesn't fit model */
@@ -162,14 +162,14 @@ struct ifconfig_option {
 };
 void	opt_register(struct ifconfig_option *);
 
-extern	struct ifreq ifr;
-extern	char name[IFNAMSIZ];	/* name of interface */
-extern	int allmedia;
-extern	int supmedia;
-extern	int printkeys;
-extern	int newaddr;
-extern	int verbose;
-extern	int all;
+extern	__thread struct ifreq ifr;
+extern	__thread char name[IFNAMSIZ];	/* name of interface */
+extern	__thread int allmedia;
+extern	__thread int supmedia;
+extern	__thread int printkeys;
+extern	__thread int newaddr;
+extern	__thread int verbose;
+extern	__thread int all;
 
 void	setifcap(const char *, int value, int s, const struct afswtch *);
 

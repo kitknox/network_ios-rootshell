@@ -22,6 +22,10 @@
 #include <config.h>
 #include <string.h>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <isc/net.h>
 #include <isc/netaddr.h>
 #include <isc/netdb.h>
@@ -37,6 +41,12 @@
 #ifdef HAVE_GAISTRERROR
 #define USE_GETADDRINFO
 #endif
+#endif
+#endif
+
+#if defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+#ifndef USE_GETADDRINFO
+#define USE_GETADDRINFO
 #endif
 #endif
 

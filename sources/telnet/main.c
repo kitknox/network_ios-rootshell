@@ -133,9 +133,11 @@ telnet_main(int argc, char *argv[])
 	if ((prompt = strrchr(argv[0], '/')))
 		++prompt;
 	else
-		prompt = argv[0];
+	prompt = argv[0];
 
 	user = NULL;
+	optind = 1;
+	optreset = 1;
 
 	rlogin = (strncmp(prompt, "rlog", 4) == 0) ? '~' : _POSIX_VDISABLE;
 #ifdef AUTHENTICATION

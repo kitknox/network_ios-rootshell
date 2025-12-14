@@ -388,11 +388,15 @@ isc_time_formattimestamp(const isc_time_t *t, char *buf, unsigned int len) {
 	REQUIRE(len > 0);
 
 	now = (time_t) t->seconds;
-	flen = strftime(buf, len, "%d-%b-%Y %X", localtime(&now));
+	{
+		struct tm tmnow;
+		(void)localtime_r(&now, &tmnow);
+		flen = strftime(buf, len, "%d-%b-%Y %X", &tmnow);
+	}
 	INSIST(flen < len);
 	if (flen != 0)
 		snprintf(buf + flen, len - flen,
-			 ".%03u", t->nanoseconds / 1000000);
+				 ".%03u", t->nanoseconds / 1000000);
 	else
 		snprintf(buf, len, "99-Bad-9999 99:99:99.999");
 }
@@ -408,7 +412,11 @@ isc_time_formathttptimestamp(const isc_time_t *t, char *buf, unsigned int len) {
 	 * 5 spaces, 1 comma, 3 GMT, 2 %d, 4 %Y, 8 %H:%M:%S, 3+ %a, 3+ %b (29+)
 	 */
 	now = (time_t)t->seconds;
-	flen = strftime(buf, len, "%a, %d %b %Y %H:%M:%S GMT", gmtime(&now));
+	{
+		struct tm tmnow;
+		(void)gmtime_r(&now, &tmnow);
+		flen = strftime(buf, len, "%a, %d %b %Y %H:%M:%S GMT", &tmnow);
+	}
 	INSIST(flen < len);
 }
 
@@ -438,6 +446,10 @@ isc_time_formatISO8601(const isc_time_t *t, char *buf, unsigned int len) {
 	REQUIRE(len > 0);
 
 	now = (time_t)t->seconds;
-	flen = strftime(buf, len, "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
+	{
+		struct tm tmnow;
+		(void)gmtime_r(&now, &tmnow);
+		flen = strftime(buf, len, "%Y-%m-%dT%H:%M:%SZ", &tmnow);
+	}
 	INSIST(flen < len);
 }

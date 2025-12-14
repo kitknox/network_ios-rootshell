@@ -69,19 +69,19 @@
 #include <isc/util.h>
 
 /*% Index into parent argv vector. */
-LIBISC_EXTERNAL_DATA int isc_commandline_index = 1;
+LIBISC_EXTERNAL_DATA __thread int isc_commandline_index = 1;
 /*% Character checked for validity. */
-LIBISC_EXTERNAL_DATA int isc_commandline_option;
+LIBISC_EXTERNAL_DATA __thread int isc_commandline_option;
 /*% Argument associated with option. */
-LIBISC_EXTERNAL_DATA char *isc_commandline_argument;
+LIBISC_EXTERNAL_DATA __thread char *isc_commandline_argument;
 /*% For printing error messages. */
-LIBISC_EXTERNAL_DATA char *isc_commandline_progname;
+LIBISC_EXTERNAL_DATA __thread char *isc_commandline_progname;
 /*% Print error messages. */
-LIBISC_EXTERNAL_DATA isc_boolean_t isc_commandline_errprint = ISC_TRUE;
+LIBISC_EXTERNAL_DATA __thread isc_boolean_t isc_commandline_errprint = ISC_TRUE;
 /*% Reset processing. */
-LIBISC_EXTERNAL_DATA isc_boolean_t isc_commandline_reset = ISC_TRUE;
+LIBISC_EXTERNAL_DATA __thread isc_boolean_t isc_commandline_reset = ISC_TRUE;
 
-static char endopt = '\0';
+static __thread char endopt = '\0';
 
 #define	BADOPT	'?'
 #define	BADARG	':'
@@ -93,10 +93,12 @@ static char endopt = '\0';
  */
 int
 isc_commandline_parse(int argc, char * const *argv, const char *options) {
-	static char *place = ENDOPT;
+	static __thread char *place = NULL;
 	char *option;			/* Index into *options of option. */
 
 	REQUIRE(argc >= 0 && argv != NULL && options != NULL);
+	if (place == NULL)
+		place = ENDOPT;
 
 	/*
 	 * Update scanning pointer, either because a reset was requested or

@@ -75,6 +75,7 @@ static const char sccsid[] = "@(#)auth.c	8.3 (Berkeley) 5/30/95";
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <arpa/telnet.h>
 
@@ -574,13 +575,17 @@ auth_wait(char *name)
 	if (Server && !authenticating)
 		return(0);
 
-	(void) signal(SIGALRM, auth_intr);
-	alarm(30);
-	while (!authenticated)
-		if (telnet_spin())
-			break;
-	alarm(0);
-	(void) signal(SIGALRM, SIG_DFL);
+	{
+		time_t deadline = time(NULL) + 30;
+		while (!authenticated) {
+			if (telnet_spin())
+				break;
+			if (time(NULL) >= deadline) {
+				auth_intr(0);
+				break;
+			}
+		}
+	}
 
 	/*
 	 * Now check to see if the user is valid or not

@@ -161,9 +161,11 @@ whois_main(int argc, char *argv[])
   SOCKSinit(argv[0]);
 #endif
   
-  country = host = NULL;
-  flags = 0;
-  while ((ch = getopt(argc, argv, "aAbc:fgh:iIklmp:PQrRS")) != -1) {
+	country = host = NULL;
+	flags = 0;
+	optind = 1;
+	optreset = 1;
+	while ((ch = getopt(argc, argv, "aAbc:fgh:iIklmp:PQrRS")) != -1) {
     switch (ch) {
       case 'a':
         host = ANICHOST;

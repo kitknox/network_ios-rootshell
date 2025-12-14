@@ -242,15 +242,13 @@ struct tv32 {
 #define	F_WAITTIME	0x8000000
 static __thread u_int options;
 
-static int longopt_flag = 0;
-
 #define	LOF_CONNECT	0x01
 #define LOF_PRTIME	0x02
 
 static const struct option longopts[] = {
-	{ "apple-connect", no_argument, &longopt_flag, LOF_CONNECT },
-	{ "apple-time", no_argument, &longopt_flag, LOF_PRTIME },
-	{ NULL, 0, NULL, 0 }
+		{ "apple-connect", no_argument, NULL, LOF_CONNECT },
+		{ "apple-time", no_argument, NULL, LOF_PRTIME },
+		{ NULL, 0, NULL, 0 }
 };
 
 #define IN6LEN		sizeof(struct in6_addr)
@@ -426,6 +424,8 @@ int
 ping6_main(int argc, char *argv[])
 {
 	struct timeval last, intvl;
+	struct timeval alarm_deadline;
+	int have_alarm_deadline = 0;
 	struct sockaddr_in6 from;
 	struct addrinfo hints;
 	int cc, i;
@@ -457,10 +457,12 @@ ping6_main(int argc, char *argv[])
 	/* T_CLASS value -1 means default, so -2 means do not bother */
 	int tclass = -2;
 	bool valid;
+
+	optind = 1;
+	optreset = 1;
+
 #if TARGET_OS_IPHONE
     options = 0;
-    
-    longopt_flag = 0;
     mx_dup_ck = MAX_DUP_CHK;
     datalen = DEFDATALEN;
     BSPACE = '\b';        /* characters written for flood */
@@ -846,16 +848,15 @@ ping6_main(int argc, char *argv[])
 				errx(1, "illegal TOS value -- %s", optarg);
 			rcvtclass = 1;
 			break;
-		case 'X':
-			alarmtimeout = strtoul(optarg, &e, 0);
-			if (alarmtimeout < 1 || alarmtimeout == ULONG_MAX)
-				errx(EX_USAGE, "invalid timeout: `%s'",
-				    optarg);
-			if (alarmtimeout > MAXALARM)
-				errx(EX_USAGE, "invalid timeout: `%s' > %d",
-				    optarg, MAXALARM);
-			alarm((int)alarmtimeout);
-			break;
+			case 'X':
+				alarmtimeout = strtoul(optarg, &e, 0);
+				if (alarmtimeout < 1 || alarmtimeout == ULONG_MAX)
+					errx(EX_USAGE, "invalid timeout: `%s'",
+					    optarg);
+				if (alarmtimeout > MAXALARM)
+					errx(EX_USAGE, "invalid timeout: `%s' > %d",
+					    optarg, MAXALARM);
+				break;
 #ifdef IPSEC
 #ifdef IPSEC_POLICY_IPSEC
 		case 'P':
@@ -878,20 +879,13 @@ ping6_main(int argc, char *argv[])
 			break;
 #endif /*IPSEC_POLICY_IPSEC*/
 #endif /*IPSEC*/
-		case 0:
-			switch (longopt_flag) {
-				case LOF_CONNECT:
-					options |= F_CONNECT;
-					break;
-				case LOF_PRTIME:
-					options |= F_PRTIME;
-					thiszone = gmt2local(0);
-					break;
-				default:
-					break;
-			}
-			longopt_flag = 0;
-			break;
+			case LOF_CONNECT:
+				options |= F_CONNECT;
+				break;
+			case LOF_PRTIME:
+				options |= F_PRTIME;
+				thiszone = gmt2local(0);
+				break;
 		default:
 			usage();
 			/*NOTREACHED*/
@@ -1529,28 +1523,21 @@ ping6_main(int argc, char *argv[])
 	}
 	gettimeofday(&last, NULL);
 
-	/*
-	 * rdar://25829310
-	 *
-	 * Clear blocked signals inherited from the parent
-	 */
-	sigset_t newset;
-	sigemptyset(&newset);
-	if (sigprocmask(SIG_SETMASK, &newset, NULL) != 0)
-		err(EX_OSERR, "sigprocmask(newset)");
-	
+	if (alarmtimeout > 0) {
+		(void)gettimeofday(&alarm_deadline, NULL);
+		alarm_deadline.tv_sec += (time_t)alarmtimeout;
+		have_alarm_deadline = 1;
+	}
+
 	seenalrm = seenint = 0;
 #ifdef SIGINFO
 	seeninfo = 0;
 #endif
 	
-	(void)signal(SIGINT, onsignal);
-#ifdef SIGINFO
-	(void)signal(SIGINFO, onsignal);
-#endif
-	if (alarmtimeout > 0) {
-		(void)signal(SIGALRM, onsignal);
-	}
+	/*
+	 * ios_system runs commands concurrently; avoid installing process-wide
+	 * signal handlers and implement timeouts with a wall-clock deadline.
+	 */
 
 	if (options & F_FLOOD) {
 		intvl.tv_sec = 0;
@@ -1566,7 +1553,7 @@ ping6_main(int argc, char *argv[])
 		err(1, "malloc");
 
 	almost_done = 0;
-	while (seenint == 0) {
+		while (seenint == 0) {
 		struct timeval now, timeout;
 		struct msghdr m;
 		struct iovec iov[2];
@@ -1583,10 +1570,17 @@ ping6_main(int argc, char *argv[])
 			continue;
 		}
 #endif
-		FD_ZERO(&rfds);
-		FD_SET(s, &rfds);
-		gettimeofday(&now, NULL);
-		timeout.tv_sec = last.tv_sec + intvl.tv_sec - now.tv_sec;
+			FD_ZERO(&rfds);
+			FD_SET(s, &rfds);
+			gettimeofday(&now, NULL);
+			if (have_alarm_deadline &&
+			    (now.tv_sec > alarm_deadline.tv_sec ||
+			     (now.tv_sec == alarm_deadline.tv_sec &&
+			      now.tv_usec >= alarm_deadline.tv_usec))) {
+				seenint = 1;
+				break;
+			}
+			timeout.tv_sec = last.tv_sec + intvl.tv_sec - now.tv_sec;
 		timeout.tv_usec = last.tv_usec + intvl.tv_usec - now.tv_usec;
 		while (timeout.tv_usec < 0) {
 			timeout.tv_usec += 1000000;
@@ -1679,13 +1673,10 @@ ping6_main(int argc, char *argv[])
 					(void)write(fileno(thread_stdout), &BBELL, 1);
 			}
 		}
-	}
-	sigemptyset(&newset);
-	if (sigprocmask(SIG_SETMASK, &newset, NULL) != 0)
-		err(EX_OSERR, "sigprocmask(newset)");
+		}
 
-	/* Unregister this instance from the signal handler registry */
-	ping6_unregister_instance();
+		/* Unregister this instance from the signal handler registry */
+		ping6_unregister_instance();
 
 	summary();
 
@@ -2821,10 +2812,10 @@ summary(void)
 		(void)fprintf(thread_stdout,
 		    "round-trip min/avg/max/std-dev = %.3f/%.3f/%.3f/%.3f ms\n",
 		    tmin, avg, tmax, dev);
-		(void)fflush(stdout);
+			(void)fflush(thread_stdout);
+		}
+		(void)fflush(thread_stdout);
 	}
-	(void)fflush(stdout);
-}
 
 /*subject type*/
 static const char *niqcode[] = {

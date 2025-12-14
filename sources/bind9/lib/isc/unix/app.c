@@ -30,6 +30,9 @@
 #include <unistd.h>
 #include <signal.h>
 #include <sys/time.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #ifdef HAVE_EPOLL
 #include <sys/epoll.h>
 #endif
@@ -62,6 +65,12 @@
 #include <pthread.h>
 #endif
 
+#if defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+#define ISC_IOS_SYSTEM 1
+#else
+#define ISC_IOS_SYSTEM 0
+#endif
+
 #ifndef USE_THREADS_SINGLECTX
 #include "../timer_p.h"
 #include "../task_p.h"
@@ -69,7 +78,7 @@
 #endif /* USE_THREADS_SINGLECTX */
 
 #ifdef ISC_PLATFORM_USETHREADS
-static pthread_t		blockedthread;
+static __thread pthread_t		blockedthread;
 #endif /* ISC_PLATFORM_USETHREADS */
 
 /*%
@@ -144,7 +153,7 @@ typedef struct isc__appctx {
 	isc_timermgr_t		*timermgr;
 } isc__appctx_t;
 
-static isc__appctx_t isc_g_appctx;
+static __thread isc__appctx_t isc_g_appctx;
 
 static struct {
 	isc_appmethods_t methods;
@@ -274,9 +283,11 @@ isc__app_ctxstart(isc_appctx_t *ctx0) {
 ISC_APPFUNC_SCOPE isc_result_t
 isc__app_start(void) {
 	isc_result_t result;
+#if !ISC_IOS_SYSTEM
 	int presult;
 	sigset_t sset;
 	char strbuf[ISC_STRERRORSIZE];
+#endif
 
 	isc_g_appctx.common.impmagic = APPCTX_MAGIC;
 	isc_g_appctx.common.magic = ISCAPI_APPCTX_MAGIC;
@@ -288,7 +299,7 @@ isc__app_start(void) {
 	if (result != ISC_R_SUCCESS)
 		return (result);
 
-#ifndef HAVE_SIGWAIT
+#if !ISC_IOS_SYSTEM && !defined(HAVE_SIGWAIT)
 	/*
 	 * Install do-nothing handlers for SIGINT and SIGTERM.
 	 *
@@ -302,8 +313,9 @@ isc__app_start(void) {
 	result = handle_signal(SIGTERM, exit_action);
 	if (result != ISC_R_SUCCESS)
 		return (result);
-#endif
+#endif /* !ISC_IOS_SYSTEM && !HAVE_SIGWAIT */
 
+#if !ISC_IOS_SYSTEM
 	/*
 	 * Always ignore SIGPIPE.
 	 */
@@ -385,6 +397,7 @@ isc__app_start(void) {
 		return (ISC_R_UNEXPECTED);
 	}
 #endif /* ISC_PLATFORM_USETHREADS */
+#endif /* !ISC_IOS_SYSTEM */
 
 	return (ISC_R_SUCCESS);
 }
@@ -911,13 +924,15 @@ isc__app_finish(void) {
 ISC_APPFUNC_SCOPE void
 isc__app_block(void) {
 #ifdef ISC_PLATFORM_USETHREADS
+#if !ISC_IOS_SYSTEM
 	sigset_t sset;
+#endif
 #endif /* ISC_PLATFORM_USETHREADS */
 	REQUIRE(isc_g_appctx.running);
 	REQUIRE(!isc_g_appctx.blocked);
 
 	isc_g_appctx.blocked = ISC_TRUE;
-#ifdef ISC_PLATFORM_USETHREADS
+#if defined(ISC_PLATFORM_USETHREADS) && !ISC_IOS_SYSTEM
 	blockedthread = pthread_self();
 	RUNTIME_CHECK(sigemptyset(&sset) == 0 &&
 		      sigaddset(&sset, SIGINT) == 0 &&
@@ -929,7 +944,9 @@ isc__app_block(void) {
 ISC_APPFUNC_SCOPE void
 isc__app_unblock(void) {
 #ifdef ISC_PLATFORM_USETHREADS
+#if !ISC_IOS_SYSTEM
 	sigset_t sset;
+#endif
 #endif /* ISC_PLATFORM_USETHREADS */
 
 	REQUIRE(isc_g_appctx.running);
@@ -937,7 +954,7 @@ isc__app_unblock(void) {
 
 	isc_g_appctx.blocked = ISC_FALSE;
 
-#ifdef ISC_PLATFORM_USETHREADS
+#if defined(ISC_PLATFORM_USETHREADS) && !ISC_IOS_SYSTEM
 	REQUIRE(blockedthread == pthread_self());
 
 	RUNTIME_CHECK(sigemptyset(&sset) == 0 &&

@@ -33,6 +33,10 @@
 #include <string.h>
 #include <limits.h>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #ifdef HAVE_LOCALE_H
 #include <locale.h>
 #endif
@@ -4056,7 +4060,9 @@ initialize_idn(void) {
 
 #ifdef HAVE_SETLOCALE
 	/* Set locale */
+	#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
 	(void)setlocale(LC_ALL, "");
+	#endif
 #endif
 	/* Create configuration context. */
 	r = idn_nameinit(1);

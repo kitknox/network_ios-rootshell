@@ -144,14 +144,17 @@ namespace
 
 int wol_main(int argc, char * const argv[])
 {
-    try
-    {
-        int c{0};
-        unsigned port{60000};
-        bool quiet{false};
-        unsigned long bcast{0xFFFFFFFF};
+	    try
+	    {
+	        int c{0};
+	        unsigned port{60000};
+	        bool quiet{false};
+	        unsigned long bcast{0xFFFFFFFF};
 
-        while ((c = getopt(argc, argv, "hqb:p:d:")) != -1) {
+	        optind = 1;
+	        optreset = 1;
+
+	        while ((c = getopt(argc, argv, "hqb:p:d:")) != -1) {
             switch (c) {
                 case 'h': // help
                     print_usage(argv[0]);
@@ -218,4 +221,3 @@ int wol_main(int argc, char * const argv[])
 
     return 0;
 }
-

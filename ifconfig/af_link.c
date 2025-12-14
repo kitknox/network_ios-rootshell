@@ -76,9 +76,15 @@
 
 #include "ifconfig.h"
 
-extern char *f_ether;
+extern __thread char *f_ether;
 
-static struct ifreq link_ridreq;
+static __thread struct ifreq link_ridreq;
+
+static void *
+link_ridreq_ptr(void)
+{
+	return &link_ridreq;
+}
 
 static void
 link_status(int s __unused, const struct ifaddrs *ifa)
@@ -135,7 +141,7 @@ static struct afswtch af_link = {
 	.af_status	= link_status,
 	.af_getaddr	= link_getaddr,
 	.af_aifaddr	= SIOCSIFLLADDR,
-	.af_addreq	= &link_ridreq,
+	.af_addreq	= link_ridreq_ptr,
 };
 static struct afswtch af_ether = {
 	.af_name	= "ether",
@@ -143,7 +149,7 @@ static struct afswtch af_ether = {
 	.af_status	= link_status,
 	.af_getaddr	= link_getaddr,
 	.af_aifaddr	= SIOCSIFLLADDR,
-	.af_addreq	= &link_ridreq,
+	.af_addreq	= link_ridreq_ptr,
 };
 static struct afswtch af_lladdr = {
 	.af_name	= "lladdr",
@@ -151,7 +157,7 @@ static struct afswtch af_lladdr = {
 	.af_status	= link_status,
 	.af_getaddr	= link_getaddr,
 	.af_aifaddr	= SIOCSIFLLADDR,
-	.af_addreq	= &link_ridreq,
+	.af_addreq	= link_ridreq_ptr,
 };
 
 static __constructor void
