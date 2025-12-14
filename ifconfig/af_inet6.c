@@ -741,7 +741,7 @@ in6_routermode(int s, int argc, char *const*argv)
 }
 #endif
 
-static struct cmd inet6_cmds[] = {
+static const struct cmd inet6_cmds_template[] = {
 	DEF_CMD_ARG("prefixlen",			setifprefixlen),
 	DEF_CMD("anycast",	IN6_IFF_ANYCAST,	setip6flags),
 	DEF_CMD("tentative",	IN6_IFF_TENTATIVE,	setip6flags),
@@ -780,7 +780,10 @@ static struct cmd inet6_cmds[] = {
 	DEF_CMD("-dad",		-ND6_IFF_DAD,		setnd6flags),
 };
 
-static struct afswtch af_inet6 = {
+static struct cmd inet6_cmds[sizeof(inet6_cmds_template) /
+			     sizeof(inet6_cmds_template[0])];
+
+static const struct afswtch af_inet6_template = {
 	.af_name	= "inet6",
 	.af_af		= AF_INET6,
 	.af_status	= in6_status,
@@ -800,22 +803,37 @@ static struct afswtch af_inet6 = {
 	.af_addreq	= in6_addreq_ptr,
 };
 
+static struct afswtch af_inet6;
+
 static void
 in6_Lopt_cb(const char *optarg __unused)
 {
 	ip6lifetime++;	/* print IPv6 address lifetime */
 }
-static struct ifconfig_option in6_Lopt = { "L", "[-L]", in6_Lopt_cb };
 
-static __constructor void
-inet6_ctor(void)
+static const struct ifconfig_option in6_Lopt_template =
+	{ "L", "[-L]", in6_Lopt_cb };
+static struct ifconfig_option in6_Lopt;
+
+void
+ifconfig_register_af_inet6(void)
 {
 #define	N(a)	(sizeof(a) / sizeof(a[0]))
 	int i;
+
+	memcpy(inet6_cmds, inet6_cmds_template, sizeof(inet6_cmds));
+	af_inet6 = af_inet6_template;
+	in6_Lopt = in6_Lopt_template;
 
 	for (i = 0; i < N(inet6_cmds);  i++)
 		cmd_register(&inet6_cmds[i]);
 	af_register(&af_inet6);
 	opt_register(&in6_Lopt);
 #undef N
+}
+
+static __constructor void
+inet6_ctor(void)
+{
+	ifconfig_register_af_inet6();
 }

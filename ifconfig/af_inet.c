@@ -386,7 +386,7 @@ in_routermode(int s, int argc, char *const*argv)
 }
 #endif
 
-static struct afswtch af_inet = {
+static const struct afswtch af_inet_template = {
 	.af_name	= "inet",
 	.af_af		= AF_INET,
 	.af_status	= in_status,
@@ -403,8 +403,17 @@ static struct afswtch af_inet = {
 	.af_addreq	= in_addreq_ptr,
 };
 
+static struct afswtch af_inet;
+
+void
+ifconfig_register_af_inet(void)
+{
+	af_inet = af_inet_template;
+	af_register(&af_inet);
+}
+
 static __constructor void
 inet_ctor(void)
 {
-	af_register(&af_inet);
+	ifconfig_register_af_inet();
 }

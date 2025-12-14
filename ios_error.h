@@ -17,7 +17,6 @@ extern "C" {
 #include <stdarg.h>
 #include <stdio.h>
 #include <pthread.h>
-#include <arpa/inet.h>
 
 /* #define errx compileError
 #define err compileError
@@ -49,36 +48,6 @@ extern "C" {
 extern __thread FILE* thread_stdin;
 extern __thread FILE* thread_stdout;
 extern __thread FILE* thread_stderr;
-
-/*
- * ios_system runs multiple commands concurrently in-process.
- * Darwin getopt / inet_ntoa use shared global/static state; remap to
- * thread-local implementations here.
- */
-#include "ios_getopt.h"
-#define getopt ios_getopt
-#define getopt_long ios_getopt_long
-#define getopt_long_only ios_getopt_long_only
-#define optind ios_optind
-#define opterr ios_opterr
-#define optopt ios_optopt
-#define optarg ios_optarg
-#define optreset ios_optreset
-
-static inline char *
-ios_inet_ntoa(struct in_addr in)
-{
-	static __thread char buf[INET_ADDRSTRLEN];
-	if (inet_ntop(AF_INET, &in, buf, sizeof(buf)) == NULL) {
-		buf[0] = '\0';
-	}
-	return buf;
-}
-#define inet_ntoa ios_inet_ntoa
-
-#ifndef __cplusplus
-#define printf(...) fprintf(thread_stdout, ##__VA_ARGS__)
-#endif
 
 #define exit ios_exit
 #define _exit ios_exit

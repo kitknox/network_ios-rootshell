@@ -146,12 +146,15 @@ DECL_CMD_FUNC(clone_destroy, arg, d)
 		err(1, "SIOCIFDESTROY");
 }
 
-static struct cmd clone_cmds[] = {
+static const struct cmd clone_cmds_template[] = {
 	DEF_CLONE_CMD("create",	0,	clone_create),
 	DEF_CMD("destroy",	0,	clone_destroy),
 	DEF_CLONE_CMD("plumb",	0,	clone_create),
 	DEF_CMD("unplumb",	0,	clone_destroy),
 };
+
+static struct cmd clone_cmds[sizeof(clone_cmds_template) /
+			     sizeof(clone_cmds_template[0])];
 
 static void
 clone_Copt_cb(const char *optarg __unused)
@@ -159,16 +162,28 @@ clone_Copt_cb(const char *optarg __unused)
 	list_cloners();
 	exit(0);
 }
-static struct ifconfig_option clone_Copt = { "C", "[-C]", clone_Copt_cb };
 
-static __constructor void
-clone_ctor(void)
+static const struct ifconfig_option clone_Copt_template =
+	{ "C", "[-C]", clone_Copt_cb };
+static struct ifconfig_option clone_Copt;
+
+void
+ifconfig_register_ifclone(void)
 {
 #define	N(a)	(sizeof(a) / sizeof(a[0]))
 	int i;
+
+	memcpy(clone_cmds, clone_cmds_template, sizeof(clone_cmds));
+	clone_Copt = clone_Copt_template;
 
 	for (i = 0; i < N(clone_cmds);  i++)
 		cmd_register(&clone_cmds[i]);
 	opt_register(&clone_Copt);
 #undef N
+}
+
+static __constructor void
+clone_ctor(void)
+{
+	ifconfig_register_ifclone();
 }

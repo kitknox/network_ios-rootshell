@@ -164,8 +164,8 @@ static void		idn_check_result(idn_result_t r, const char *msg);
 int  idnoptions	= 0;
 #endif
 
-isc_socket_t *keep = NULL;
-isc_sockaddr_t keepaddr;
+__thread isc_socket_t *keep = NULL;
+__thread isc_sockaddr_t keepaddr;
 
 /*%
  * Exit Codes:
@@ -588,6 +588,7 @@ reset_dighost_state(void) {
 
 	/* Static thread-local pointers (private to dighost.c) */
 	lwctx = NULL;
+	lwconf = NULL;
 
 	/* Extern thread-local pointers */
 	mctx = NULL;
@@ -605,6 +606,38 @@ reset_dighost_state(void) {
 	current_lookup = NULL;
 
 	/* Reset important flags/counters */
+	exitcode = 0;
+	fatalexit = 0;
+	keynametext[0] = '\0';
+	keyfile[0] = '\0';
+	keysecret[0] = '\0';
+	digestbits = 0;
+	validated = ISC_TRUE;
+
+	check_ra = ISC_FALSE;
+	have_ipv4 = ISC_FALSE;
+	have_ipv6 = ISC_FALSE;
+	specified_source = ISC_FALSE;
+	usesearch = ISC_FALSE;
+	showsearch = ISC_FALSE;
+	qr = ISC_FALSE;
+	keep_open = ISC_FALSE;
+
+	port = 53;
+	timeout_ = 0;
+	extrabytes = 0;
+	ndots = -1;
+	tries = 3;
+	lookup_counter = 0;
+
+	debugging = ISC_FALSE;
+	debugtiming = ISC_FALSE;
+	memdebugging = ISC_FALSE;
+
+	if (keep != NULL)
+		isc_socket_detach(&keep);
+	memset(&keepaddr, 0, sizeof(keepaddr));
+
 	is_dst_up = ISC_FALSE;
 	free_now = ISC_FALSE;
 	cancel_now = ISC_FALSE;

@@ -135,7 +135,7 @@ link_getaddr(const char *addr, int which)
 	bcopy(LLADDR(&sdl), sa->sa_data, sdl.sdl_alen);
 }
 
-static struct afswtch af_link = {
+static const struct afswtch af_link_template = {
 	.af_name	= "link",
 	.af_af		= AF_LINK,
 	.af_status	= link_status,
@@ -143,7 +143,7 @@ static struct afswtch af_link = {
 	.af_aifaddr	= SIOCSIFLLADDR,
 	.af_addreq	= link_ridreq_ptr,
 };
-static struct afswtch af_ether = {
+static const struct afswtch af_ether_template = {
 	.af_name	= "ether",
 	.af_af		= AF_LINK,
 	.af_status	= link_status,
@@ -151,7 +151,7 @@ static struct afswtch af_ether = {
 	.af_aifaddr	= SIOCSIFLLADDR,
 	.af_addreq	= link_ridreq_ptr,
 };
-static struct afswtch af_lladdr = {
+static const struct afswtch af_lladdr_template = {
 	.af_name	= "lladdr",
 	.af_af		= AF_LINK,
 	.af_status	= link_status,
@@ -160,10 +160,24 @@ static struct afswtch af_lladdr = {
 	.af_addreq	= link_ridreq_ptr,
 };
 
-static __constructor void
-link_ctor(void)
+static struct afswtch af_link;
+static struct afswtch af_ether;
+static struct afswtch af_lladdr;
+
+void
+ifconfig_register_af_link(void)
 {
+	af_link = af_link_template;
+	af_ether = af_ether_template;
+	af_lladdr = af_lladdr_template;
+
 	af_register(&af_link);
 	af_register(&af_ether);
 	af_register(&af_lladdr);
+}
+
+static __constructor void
+link_ctor(void)
+{
+	ifconfig_register_af_link();
 }

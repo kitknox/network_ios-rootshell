@@ -173,6 +173,30 @@ static void freeformat(void);
 static void setformat(char *input);
 
 static struct ifconfig_option *opts = NULL;
+static struct afswtch *afs = NULL;
+static struct cmd *cmds = NULL;
+
+#if TARGET_OS_IPHONE || TARGET_OS_SIMULATOR
+extern void ifconfig_register_basic_cmds(void);
+extern void ifconfig_register_ifclone(void);
+extern void ifconfig_register_af_inet(void);
+extern void ifconfig_register_af_inet6(void);
+extern void ifconfig_register_af_link(void);
+
+static void
+ifconfig_reinitialize_registries(void)
+{
+	afs = NULL;
+	cmds = NULL;
+	opts = NULL;
+
+	ifconfig_register_basic_cmds();
+	ifconfig_register_ifclone();
+	ifconfig_register_af_inet();
+	ifconfig_register_af_inet6();
+	ifconfig_register_af_link();
+}
+#endif
 
 void
 opt_register(struct ifconfig_option *p)
@@ -185,10 +209,15 @@ usage(void)
 {
 	char options[1024];
 	struct ifconfig_option *p;
+	int optcount;
 
 	/* XXX not right but close enough for now */
 	options[0] = '\0';
-	for (p = opts; p != NULL; p = p->next) {
+	for (p = opts, optcount = 0;
+	     p != NULL && optcount < 64;
+	     p = p->next, optcount++) {
+		if (p->opt_usage == NULL)
+			continue;
 		strlcat(options, p->opt_usage, sizeof(options));
 		strlcat(options, " ", sizeof(options));
 	}
@@ -221,35 +250,42 @@ ifconfig_main(int argc, char *argv[])
 	bool is_regex = false;
 	regex_t if_reg = {};
 
+#if TARGET_OS_IPHONE || TARGET_OS_SIMULATOR
+	ifconfig_reinitialize_registries();
+#endif
+
 	optind = 1;
 	optreset = 1;
 
 	all = downonly = uponly = namesonly = noload = 0;
 
 #if TARGET_OS_IPHONE || TARGET_OS_SIMULATOR
-    // re-init all variables:
-    setaddr = 0;
-    setmask = 0;
-    doalias = 0;
-    clearaddr = 0;
-    newaddr = 1;
-    
-    bond_details = 0;
-    supmedia = 0;
+	/* Re-init per-thread state */
+	setaddr = 0;
+	setmask = 0;
+	doalias = 0;
+	clearaddr = 0;
+	newaddr = 1;
+
+	bond_details = 0;
+	supmedia = 0;
 #if TARGET_OS_EMBEDDED
-    verbose = 1;
-    showrtref = 1;
+	verbose = 1;
+	showrtref = 1;
 #else /* !TARGET_OS_EMBEDDED */
-    verbose = 0;
-    showrtref = 0;
+	verbose = 0;
+	showrtref = 0;
 #endif /* !TARGET_OS_EMBEDDED */
-    printkeys = 0;        /* Print keying material for interfaces. */
+	printkeys = 0;		/* Print keying material for interfaces. */
 #endif
-    
+
 	/* Parse leading line options */
 	strlcpy(options, "X:abdf:lmruv", sizeof(options));
-	for (p = opts; p != NULL; p = p->next)
+	for (p = opts, c = 0; p != NULL && c < 64; p = p->next, c++) {
+		if (p->opt == NULL)
+			continue;
 		strlcat(options, p->opt, sizeof(options));
+	}
 	while ((c = getopt(argc, argv, options)) != -1) {
 		switch (c) {
 #ifdef __APPLE__
@@ -294,20 +330,24 @@ ifconfig_main(int argc, char *argv[])
 		case 'u':	/* restrict scan to "up" interfaces */
 			uponly++;
 			break;
-		case 'v':
-			verbose++;
-			break;
-		default:
-			for (p = opts; p != NULL; p = p->next)
-				if (p->opt[0] == c) {
-					p->cb(optarg);
-					break;
-				}
-			if (p == NULL)
+			case 'v':
+				verbose++;
+				break;
+			default:
+#if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
+				for (p = opts; p != NULL; p = p->next)
+					if (p->opt[0] == c) {
+						p->cb(optarg);
+						break;
+					}
+				if (p == NULL)
+					usage();
+#else
 				usage();
-			break;
+#endif
+				break;
+			}
 		}
-	}
 	argc -= optind;
 	argv += optind;
 
@@ -384,9 +424,12 @@ ifconfig_main(int argc, char *argv[])
 	cp = NULL;
 	ifindex = 0;
 	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
+		if (ifa->ifa_name == NULL)
+			continue;
 		memset(&paifr, 0, sizeof(paifr));
 		strlcpy(paifr.ifr_name, ifa->ifa_name, sizeof(paifr.ifr_name));
-		if (sizeof(paifr.ifr_addr) >= ifa->ifa_addr->sa_len) {
+		if (ifa->ifa_addr != NULL &&
+		    sizeof(paifr.ifr_addr) >= ifa->ifa_addr->sa_len) {
 			memcpy(&paifr.ifr_addr, ifa->ifa_addr,
 			    ifa->ifa_addr->sa_len);
 		}
@@ -399,7 +442,8 @@ ifconfig_main(int argc, char *argv[])
 			if (ifname != NULL && strcmp(ifname, ifa->ifa_name) != 0)
 				continue;
 		}
-		if (ifa->ifa_addr->sa_family == AF_LINK)
+		if (ifa->ifa_addr != NULL &&
+		    ifa->ifa_addr->sa_family == AF_LINK)
 			sdl = (const struct sockaddr_dl *) ifa->ifa_addr;
 		else
 			sdl = NULL;
@@ -444,12 +488,10 @@ ifconfig_main(int argc, char *argv[])
 	exit(0);
 }
 
-static struct afswtch *afs = NULL;
-
-void
-af_register(struct afswtch *p)
-{
-	p->af_next = afs;
+	void
+	af_register(struct afswtch *p)
+	{
+		p->af_next = afs;
 	afs = p;
 }
 
@@ -520,12 +562,10 @@ af_all_tunnel_status(int s)
 	}
 }
 
-static struct cmd *cmds = NULL;
-
-void
-cmd_register(struct cmd *p)
-{
-	p->c_next = cmds;
+	void
+	cmd_register(struct cmd *p)
+	{
+		p->c_next = cmds;
 	cmds = p;
 }
 
@@ -2511,7 +2551,11 @@ ns_to_str(unsigned long long nsec)
 static void
 tunnel_status(int s)
 {
+#if TARGET_OS_IPHONE || TARGET_OS_SIMULATOR
+	(void)s;
+#else
 	af_all_tunnel_status(s);
+#endif
 }
 
 #if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)
@@ -2749,8 +2793,8 @@ static struct cmd basic_cmds[] = {
 #endif
 };
 
-static __constructor void
-ifconfig_ctor(void)
+void
+ifconfig_register_basic_cmds(void)
 {
 #define	N(a)	(sizeof(a) / sizeof(a[0]))
 	int i;
@@ -2758,6 +2802,12 @@ ifconfig_ctor(void)
 	for (i = 0; i < N(basic_cmds);  i++)
 		cmd_register(&basic_cmds[i]);
 #undef N
+}
+
+static __constructor void
+ifconfig_ctor(void)
+{
+	ifconfig_register_basic_cmds();
 }
 
 #if !(TARGET_OS_IPHONE || TARGET_OS_SIMULATOR)

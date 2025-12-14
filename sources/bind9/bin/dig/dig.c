@@ -1870,6 +1870,20 @@ dig_main(int argc, char **argv) {
 	default_lookup = NULL;
 	batchname = NULL;
 	batchfp = NULL;
+	argv0 = NULL;
+	addresscount = 0;
+	domainopt[0] = '\0';
+	short_form = ISC_FALSE;
+	printcmd = ISC_TRUE;
+	ip6_int = ISC_FALSE;
+	plusquest = ISC_FALSE;
+	pluscomm = ISC_FALSE;
+	multiline = ISC_FALSE;
+	nottl = ISC_FALSE;
+	noclass = ISC_FALSE;
+	onesoa = ISC_FALSE;
+	rrcomments = ISC_FALSE;
+	splitwidth = 0xffffffff;
 
 	ISC_LIST_INIT(lookup_list);
 	ISC_LIST_INIT(server_list);
