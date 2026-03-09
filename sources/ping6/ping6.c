@@ -1533,11 +1533,13 @@ ping6_main(int argc, char *argv[])
 #ifdef SIGINFO
 	seeninfo = 0;
 #endif
-	
+
 	/*
-	 * ios_system runs commands concurrently; avoid installing process-wide
-	 * signal handlers and implement timeouts with a wall-clock deadline.
+	 * ios_system runs commands concurrently. With ios_signal, signal
+	 * handlers are per-session (not process-wide), so it is safe to
+	 * install them. Timeouts are still handled via a wall-clock deadline.
 	 */
+	signal(SIGINT, onsignal);
 
 	if (options & F_FLOOD) {
 		intvl.tv_sec = 0;

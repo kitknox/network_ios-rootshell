@@ -764,6 +764,13 @@ netcat_main(int argc, char *argv[])
 #else /* __APPLE__ */
 				plen = 1024;
 #endif /* !__APPLE__ */
+				struct pollfd upfd;
+				upfd.fd = s;
+				upfd.events = POLLIN;
+				if (poll(&upfd, 1, -1) < 0 && errno == EINTR) {
+					close(s);
+					break;
+				}
 				rv = recvfrom(s, buf, plen, MSG_PEEK,
 				    (struct sockaddr *)&z, &len);
                 if (rv < 0) {
@@ -778,6 +785,13 @@ netcat_main(int argc, char *argv[])
 				connfd = s;
 			} else {
 				len = sizeof(cliaddr);
+				struct pollfd apfd;
+				apfd.fd = s;
+				apfd.events = POLLIN;
+				if (poll(&apfd, 1, -1) < 0 && errno == EINTR) {
+					close(s);
+					break;
+				}
 				connfd = accept(s, (struct sockaddr *)&cliaddr,
 				    &len);
 			}
@@ -989,15 +1003,63 @@ remote_connect(const char *host, const char *port, struct addrinfo hints)
 		if (!oflag)
 			set_common_sockopts(s, res0->ai_family);
 
+		/* Use non-blocking connect + poll so ios_poll can
+		 * detect cooperative cancellation (Ctrl+C). */
+		int flags = fcntl(s, F_GETFL, 0);
+		if (flags != -1)
+			fcntl(s, F_SETFL, flags | O_NONBLOCK);
+
 		if (connect(s, res0->ai_addr, res0->ai_addrlen) == 0) {
+			/* Connected immediately (e.g. UDP or localhost). */
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
 			if (oflag)
 				set_common_sockopts(s, res0->ai_family);
 			break;
-		} else if (vflag) {
-            fprintf(thread_stderr, "netcat: connect to %s port %s (%s) failed: %s\n", host, port,
-			    uflag ? "udp" : "tcp", strerror(errno));
+		} else if (errno == EINPROGRESS) {
+			struct pollfd cpfd;
+			int pollret, sockerr;
+			socklen_t sockerrlen = sizeof(sockerr);
+
+			cpfd.fd = s;
+			cpfd.events = POLLOUT;
+			pollret = poll(&cpfd, 1, timeout);
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
+			if (pollret == 1 &&
+			    getsockopt(s, SOL_SOCKET, SO_ERROR,
+			    &sockerr, &sockerrlen) == 0 &&
+			    sockerr == 0) {
+				if (oflag)
+					set_common_sockopts(s, res0->ai_family);
+				break;
+			}
+			if (pollret < 0 && errno == EINTR) {
+				close(s);
+				s = -1;
+				break;
+			}
+			if (vflag) {
+				if (pollret == 0)
+					fprintf(thread_stderr,
+					    "netcat: connect to %s port %s (%s) failed: "
+					    "Operation timed out\n",
+					    host, port, uflag ? "udp" : "tcp");
+				else
+					fprintf(thread_stderr,
+					    "netcat: connect to %s port %s (%s) failed: %s\n",
+					    host, port, uflag ? "udp" : "tcp",
+					    strerror(sockerr));
+			}
+		} else {
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
+			if (vflag)
+				fprintf(thread_stderr,
+				    "netcat: connect to %s port %s (%s) failed: %s\n",
+				    host, port, uflag ? "udp" : "tcp",
+				    strerror(errno));
 		}
-		fprintf(thread_stdout, "error = %d %d \n", error, errno);
 		close(s);
 		s = -1;
 	} while ((res0 = res0->ai_next) != NULL);
@@ -1062,6 +1124,12 @@ remote_connectx(const char *host, const char *port, struct addrinfo hints)
 		if (!oflag)
 			set_common_sockopts(s, res0->ai_family);
 
+		/* Use non-blocking connectx + poll so ios_poll can
+		 * detect cooperative cancellation (Ctrl+C). */
+		int flags = fcntl(s, F_GETFL, 0);
+		if (flags != -1)
+			fcntl(s, F_SETFL, flags | O_NONBLOCK);
+
 		cid = SAE_CONNID_ANY;
 		if (ares == NULL) {
 			sa_endpoints_t sa;
@@ -1082,14 +1150,61 @@ remote_connectx(const char *host, const char *port, struct addrinfo hints)
 		}
 
 		if (error == 0) {
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
 			if (oflag)
 				set_common_sockopts(s, res0->ai_family);
 			if (vflag)
 				showmpinfo(s);
 			break;
-		} else if (vflag) {
-            fprintf(thread_stderr, "netcat: connectx to %s port %s (%s) failed: %s\n", host, port,
-			    (uflag ? "udp" : (Mflag ? "mptcp" : "tcp")), strerror(errno));
+		} else if (errno == EINPROGRESS) {
+			struct pollfd cpfd;
+			int pollret, sockerr;
+			socklen_t sockerrlen = sizeof(sockerr);
+
+			cpfd.fd = s;
+			cpfd.events = POLLOUT;
+			pollret = poll(&cpfd, 1, timeout);
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
+			if (pollret == 1 &&
+			    getsockopt(s, SOL_SOCKET, SO_ERROR,
+			    &sockerr, &sockerrlen) == 0 &&
+			    sockerr == 0) {
+				if (oflag)
+					set_common_sockopts(s, res0->ai_family);
+				if (vflag)
+					showmpinfo(s);
+				break;
+			}
+			if (pollret < 0 && errno == EINTR) {
+				close(s);
+				s = -1;
+				break;
+			}
+			if (vflag) {
+				if (pollret == 0)
+					fprintf(thread_stderr,
+					    "netcat: connectx to %s port %s (%s) failed: "
+					    "Operation timed out\n",
+					    host, port,
+					    uflag ? "udp" : (Mflag ? "mptcp" : "tcp"));
+				else
+					fprintf(thread_stderr,
+					    "netcat: connectx to %s port %s (%s) failed: %s\n",
+					    host, port,
+					    uflag ? "udp" : (Mflag ? "mptcp" : "tcp"),
+					    strerror(sockerr));
+			}
+		} else {
+			if (flags != -1)
+				fcntl(s, F_SETFL, flags);
+			if (vflag)
+				fprintf(thread_stderr,
+				    "netcat: connectx to %s port %s (%s) failed: %s\n",
+				    host, port,
+				    uflag ? "udp" : (Mflag ? "mptcp" : "tcp"),
+				    strerror(errno));
 		}
 
 		close(s);
@@ -1234,6 +1349,10 @@ readwrite(int nfd)
 #else
 		if ((n = poll(pfd, 2 - dflag, timeout)) < 0) {
 #endif
+			if (errno == EINTR) {
+				close(nfd);
+				return;
+			}
 			close(nfd);
 			err(1, "Polling Error");
 		}

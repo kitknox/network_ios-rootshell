@@ -15,7 +15,9 @@ enum Config {
     }
 }
 
-try download(url: Config.iOSSystemErrorHURL)
+// Use the local ios_error.h (in xcfs/) instead of downloading the old
+// release version, which lacks cooperative cancellation macros.
+try sh("cp xcfs/ios_error.h ios_error.h")
 
 // Platforms supported by FMake
 // Note: Catalyst disabled due to xcodebuild xcframework linking issue

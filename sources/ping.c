@@ -1073,9 +1073,11 @@ ping_main(int argc, char *const *argv)
 
 	/*
 	 * ios_system executes commands concurrently in-process.
-	 * Avoid installing process-wide signal handlers or using SIGALRM.
-	 * Timeouts are handled in the receive loop via a wall-clock deadline.
+	 * With ios_signal, signal handlers are per-session (not process-wide),
+	 * so it is safe to install them. Timeouts are still handled via
+	 * a wall-clock deadline in the receive loop.
 	 */
+	signal(SIGINT, stopit);
 
 	bzero(&msg, sizeof(msg));
 	msg.msg_name = (caddr_t)&from;

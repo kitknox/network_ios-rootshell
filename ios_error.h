@@ -17,6 +17,18 @@ extern "C" {
 #include <stdarg.h>
 #include <stdio.h>
 #include <pthread.h>
+#include <stdbool.h>
+#include <sys/select.h>
+#include <time.h>
+#include <sys/signal.h>
+#include <poll.h>
+
+// restrict is a C99 keyword, not available in C++
+#ifdef __cplusplus
+#define __ios_restrict
+#else
+#define __ios_restrict restrict
+#endif
 
 /* #define errx compileError
 #define err compileError
@@ -35,14 +47,25 @@ extern "C" {
   // iswprint depends on the given locale, and setlocale() fails on iOS:
   #define iswprint(a) 1
   #define write ios_write
+  #define read ios_read
+  #define select ios_select
+  #define pselect ios_pselect
+  #define poll ios_poll
+  #define sleep ios_sleep
+  #define usleep ios_usleep
+  #define nanosleep ios_nanosleep
   #define fwrite ios_fwrite
+  #define fread ios_fread
+  #define fgetc ios_fgetc
+  #define fgets ios_fgets
   #define puts ios_puts
   #define fputs ios_fputs
   #define fputc ios_fputc
   #define putw ios_putw
+  #define putp ios_putp
   #define fflush ios_fflush
   #define abort() ios_exit(1)
-#endif 
+#endif
 
 // Thread-local input and output streams
 extern __thread FILE* thread_stdin;
@@ -66,11 +89,14 @@ extern __thread FILE* thread_stderr;
 #define unsetenv ios_unsetenv
 #define putenv ios_putenv
 #define fchdir ios_fchdir
+#define signal ios_signal
+#define ioctl ios_ioctl
 
 extern int ios_executable(const char* cmd); // is this command part of the "shell" commands?
 extern int ios_system(const char* inputCmd); // execute this command (executable file or builtin command)
 extern FILE *ios_popen(const char *command, const char *type); // Execute this command and pipe the result
 extern int ios_kill(void); // kill the current running command
+extern int ios_kill_session(const void* sessionId); // kill command in specific session (thread-safe)
 extern int ios_killpid(pid_t pid, int sig); // kill the current running command
 
 extern void ios_exit(int errorCode) __dead2; // set error code and exits from the thread.
@@ -94,21 +120,43 @@ extern int ios_getCommandStatus(void);
 extern const char* ios_progname(void);
 extern pid_t ios_fork(void);
 extern void ios_waitpid(pid_t pid);
-extern void ios_signal(int signal);
+extern pid_t ios_full_waitpid(pid_t pid, int *stat_loc, int options);
+extern void ios_setCurrentPid(pid_t pid);
+
+// Catch signal definition:
+extern int canSetSignal(void);
+extern sig_t ios_signal(int signal, sig_t function);
+
 
 extern int ios_fchdir(const int fd);
+extern int ios_ioctl(int fd, unsigned long request, void* arg);
 extern ssize_t ios_write(int fildes, const void *buf, size_t nbyte);
+extern ssize_t ios_read(int fildes, void *buf, size_t nbyte);
+extern int ios_select(int nfds, fd_set *__ios_restrict readfds, fd_set *__ios_restrict writefds, fd_set *__ios_restrict errorfds, struct timeval *__ios_restrict timeout);
+extern int ios_pselect(int nfds, fd_set *__ios_restrict readfds, fd_set *__ios_restrict writefds, fd_set *__ios_restrict errorfds, const struct timespec *__ios_restrict timeout, const sigset_t *__ios_restrict sigmask);
+extern int ios_poll(struct pollfd fds[], nfds_t nfds, int timeout);
+extern unsigned int ios_sleep(unsigned int seconds);
+extern int ios_usleep(useconds_t usec);
+extern int ios_nanosleep(const struct timespec *rqtp, struct timespec *rmtp);
 extern size_t ios_fwrite(const void *ptr, size_t size, size_t nitems, FILE *stream);
+extern size_t ios_fread(void *ptr, size_t size, size_t nitems, FILE *stream);
+extern int ios_fgetc(FILE *stream);
+extern char *ios_fgets(char *__ios_restrict s, int size, FILE *__ios_restrict stream);
 extern int ios_puts(const char *s);
 extern int ios_fputs(const char* s, FILE *stream);
-extern    int ios_fputc(int c, FILE *stream);
+extern int ios_fputc(int c, FILE *stream);
 extern int ios_putw(int w, FILE *stream);
 extern int ios_fflush(FILE *stream);
+extern int ios_getstdin(void);
 extern int ios_gettty(void);
+extern int ios_sessionCancelFD(void);
+extern bool ios_sessionCancelRequested(void);
+extern void ios_sessionClearCancel(void);
 extern int ios_opentty(void);
 extern void ios_closetty(void);
 extern void ios_stopInteractive(void);
 extern void ios_startInteractive(void);
+extern int ios_storeInteractive(void);
 // Communication between dash and ios_system:
 extern const char* ios_expandtilde(const char *login);
 extern void ios_activateChildStreams(FILE** old_stdin, FILE** old_stdout,  FILE ** old_stderr);
