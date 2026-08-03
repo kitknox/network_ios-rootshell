@@ -167,7 +167,26 @@ struct isc__taskmgr {
 #define FINISHED(m)			((m)->exiting && EMPTY((m)->tasks))
 
 #ifdef USE_SHARED_MANAGER
-static __thread isc__taskmgr_t *taskmgr = NULL;
+#include <pthread.h>
+static pthread_key_t taskmgr_key;
+static pthread_once_t taskmgr_key_once = PTHREAD_ONCE_INIT;
+
+static void
+taskmgr_key_init(void) {
+	pthread_key_create(&taskmgr_key, NULL);
+}
+
+static isc__taskmgr_t *
+get_taskmgr(void) {
+	pthread_once(&taskmgr_key_once, taskmgr_key_init);
+	return (isc__taskmgr_t *)pthread_getspecific(taskmgr_key);
+}
+
+static void
+set_taskmgr(isc__taskmgr_t *mgr) {
+	pthread_once(&taskmgr_key_once, taskmgr_key_init);
+	pthread_setspecific(taskmgr_key, mgr);
+}
 #endif /* USE_SHARED_MANAGER */
 
 /*%
@@ -1314,7 +1333,7 @@ manager_free(isc__taskmgr_t *manager) {
 	isc_mem_detach(&mctx);
 
 #ifdef USE_SHARED_MANAGER
-	taskmgr = NULL;
+	set_taskmgr(NULL);
 #endif	/* USE_SHARED_MANAGER */
 }
 
@@ -1339,12 +1358,15 @@ isc__taskmgr_create(isc_mem_t *mctx, unsigned int workers,
 #endif
 
 #ifdef USE_SHARED_MANAGER
-	if (taskmgr != NULL) {
-		if (taskmgr->refs == 0)
-			return (ISC_R_SHUTTINGDOWN);
-		taskmgr->refs++;
-		*managerp = (isc_taskmgr_t *)taskmgr;
-		return (ISC_R_SUCCESS);
+	{
+		isc__taskmgr_t *tmgr = get_taskmgr();
+		if (tmgr != NULL) {
+			if (tmgr->refs == 0)
+				return (ISC_R_SHUTTINGDOWN);
+			tmgr->refs++;
+			*managerp = (isc_taskmgr_t *)tmgr;
+			return (ISC_R_SUCCESS);
+		}
 	}
 #endif /* USE_SHARED_MANAGER */
 
@@ -1430,7 +1452,7 @@ isc__taskmgr_create(isc_mem_t *mctx, unsigned int workers,
 #endif /* USE_WORKER_THREADS */
 #ifdef USE_SHARED_MANAGER
 	manager->refs = 1;
-	taskmgr = manager;
+	set_taskmgr(manager);
 #endif /* USE_SHARED_MANAGER */
 
 	*managerp = (isc_taskmgr_t *)manager;
@@ -1554,7 +1576,7 @@ isc__taskmgr_destroy(isc_taskmgr_t **managerp) {
 #endif
 	INSIST(ISC_LIST_EMPTY(manager->tasks));
 #ifdef USE_SHARED_MANAGER
-	taskmgr = NULL;
+	set_taskmgr(NULL);
 #endif
 #endif /* USE_WORKER_THREADS */
 
@@ -1590,7 +1612,7 @@ isc__taskmgr_ready(isc_taskmgr_t *manager0) {
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = taskmgr;
+		manager = get_taskmgr();
 #endif
 	if (manager == NULL)
 		return (ISC_FALSE);
@@ -1608,7 +1630,7 @@ isc__taskmgr_dispatch(isc_taskmgr_t *manager0) {
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = taskmgr;
+		manager = get_taskmgr();
 #endif
 	if (manager == NULL)
 		return (ISC_R_NOTFOUND);
@@ -1867,7 +1889,7 @@ isc_task_api_reset_state(void) {
 	 * This allows dig/host/nslookup to be called multiple times
 	 * in the same thread without stale manager pointers.
 	 */
-	taskmgr = NULL;
+	set_taskmgr(NULL);
 }
 #else
 void

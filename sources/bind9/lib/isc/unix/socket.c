@@ -417,7 +417,26 @@ struct isc__socketmgr {
 };
 
 #ifdef USE_SHARED_MANAGER
-static __thread isc__socketmgr_t *socketmgr = NULL;
+#include <pthread.h>
+static pthread_key_t socketmgr_key;
+static pthread_once_t socketmgr_key_once = PTHREAD_ONCE_INIT;
+
+static void
+socketmgr_key_init(void) {
+	pthread_key_create(&socketmgr_key, NULL);
+}
+
+static isc__socketmgr_t *
+get_socketmgr(void) {
+	pthread_once(&socketmgr_key_once, socketmgr_key_init);
+	return (isc__socketmgr_t *)pthread_getspecific(socketmgr_key);
+}
+
+static void
+set_socketmgr(isc__socketmgr_t *mgr) {
+	pthread_once(&socketmgr_key_once, socketmgr_key_init);
+	pthread_setspecific(socketmgr_key, mgr);
+}
 #endif /* USE_SHARED_MANAGER */
 
 #define CLOSED			0	/* this one must be zero */
@@ -4225,14 +4244,17 @@ isc__socketmgr_create2(isc_mem_t *mctx, isc_socketmgr_t **managerp,
 	REQUIRE(managerp != NULL && *managerp == NULL);
 
 #ifdef USE_SHARED_MANAGER
-	if (socketmgr != NULL) {
-		/* Don't allow maxsocks to be updated */
-		if (maxsocks > 0 && socketmgr->maxsocks != maxsocks)
-			return (ISC_R_EXISTS);
+	{
+		isc__socketmgr_t *smgr = get_socketmgr();
+		if (smgr != NULL) {
+			/* Don't allow maxsocks to be updated */
+			if (maxsocks > 0 && smgr->maxsocks != maxsocks)
+				return (ISC_R_EXISTS);
 
-		socketmgr->refs++;
-		*managerp = (isc_socketmgr_t *)socketmgr;
-		return (ISC_R_SUCCESS);
+			smgr->refs++;
+			*managerp = (isc_socketmgr_t *)smgr;
+			return (ISC_R_SUCCESS);
+		}
 	}
 #endif /* USE_SHARED_MANAGER */
 
@@ -4347,7 +4369,7 @@ isc__socketmgr_create2(isc_mem_t *mctx, isc_socketmgr_t **managerp,
 	isc_mem_attach(mctx, &manager->mctx);
 
 #ifdef USE_SHARED_MANAGER
-	socketmgr = manager;
+	set_socketmgr(manager);
 #endif /* USE_SHARED_MANAGER */
 	*managerp = (isc_socketmgr_t *)manager;
 
@@ -4435,7 +4457,7 @@ isc__socketmgr_destroy(isc_socketmgr_t **managerp) {
 		*managerp = NULL;
 		return;
 	}
-	socketmgr = NULL;
+	set_socketmgr(NULL);
 #endif /* USE_SHARED_MANAGER */
 
 	LOCK(&manager->lock);
@@ -4517,7 +4539,7 @@ isc__socketmgr_destroy(isc_socketmgr_t **managerp) {
 	*managerp = NULL;
 
 #ifdef USE_SHARED_MANAGER
-	socketmgr = NULL;
+	set_socketmgr(NULL);
 #endif
 }
 
@@ -5852,7 +5874,7 @@ isc__socketmgr_waitevents(isc_socketmgr_t *manager0, struct timeval *tvp,
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = socketmgr;
+		manager = get_socketmgr();
 #endif
 	if (manager == NULL)
 		return (0);
@@ -5938,7 +5960,7 @@ isc__socketmgr_dispatch(isc_socketmgr_t *manager0, isc_socketwait_t *swait) {
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = socketmgr;
+		manager = get_socketmgr();
 #endif
 	if (manager == NULL)
 		return (ISC_R_NOTFOUND);
@@ -6135,7 +6157,7 @@ isc_socket_api_reset_state(void) {
 	 * This allows dig/host/nslookup to be called multiple times
 	 * in the same thread without stale manager pointers.
 	 */
-	socketmgr = NULL;
+	set_socketmgr(NULL);
 #ifdef SO_BSDCOMPAT
 	bsdcompat_once = ISC_ONCE_INIT;
 	bsdcompat = ISC_TRUE;

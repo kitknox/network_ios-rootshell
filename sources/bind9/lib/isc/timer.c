@@ -194,7 +194,26 @@ static struct isc__timermgrmethods {
 /*!
  * If the manager is supposed to be shared, there can be only one.
  */
-static __thread isc__timermgr_t *timermgr = NULL;
+#include <pthread.h>
+static pthread_key_t timermgr_key;
+static pthread_once_t timermgr_key_once = PTHREAD_ONCE_INIT;
+
+static void
+timermgr_key_init(void) {
+	pthread_key_create(&timermgr_key, NULL);
+}
+
+static isc__timermgr_t *
+get_timermgr(void) {
+	pthread_once(&timermgr_key_once, timermgr_key_init);
+	return (isc__timermgr_t *)pthread_getspecific(timermgr_key);
+}
+
+static void
+set_timermgr(isc__timermgr_t *mgr) {
+	pthread_once(&timermgr_key_once, timermgr_key_init);
+	pthread_setspecific(timermgr_key, mgr);
+}
 #endif /* USE_SHARED_MANAGER */
 
 static inline isc_result_t
@@ -879,10 +898,13 @@ isc__timermgr_create(isc_mem_t *mctx, isc_timermgr_t **managerp) {
 	REQUIRE(managerp != NULL && *managerp == NULL);
 
 #ifdef USE_SHARED_MANAGER
-	if (timermgr != NULL) {
-		timermgr->refs++;
-		*managerp = (isc_timermgr_t *)timermgr;
-		return (ISC_R_SUCCESS);
+	{
+		isc__timermgr_t *tmgr = get_timermgr();
+		if (tmgr != NULL) {
+			tmgr->refs++;
+			*managerp = (isc_timermgr_t *)tmgr;
+			return (ISC_R_SUCCESS);
+		}
 	}
 #endif /* USE_SHARED_MANAGER */
 
@@ -940,7 +962,7 @@ isc__timermgr_create(isc_mem_t *mctx, isc_timermgr_t **managerp) {
 #endif
 #ifdef USE_SHARED_MANAGER
 	manager->refs = 1;
-	timermgr = manager;
+	set_timermgr(manager);
 #endif /* USE_SHARED_MANAGER */
 
 	*managerp = (isc_timermgr_t *)manager;
@@ -983,7 +1005,7 @@ isc__timermgr_destroy(isc_timermgr_t **managerp) {
 		*managerp = NULL;
 		return;
 	}
-	timermgr = NULL;
+	set_timermgr(NULL);
 #endif /* USE_SHARED_MANAGER */
 
 #ifndef USE_TIMER_THREAD
@@ -1029,7 +1051,7 @@ isc__timermgr_destroy(isc_timermgr_t **managerp) {
 	*managerp = NULL;
 
 #ifdef USE_SHARED_MANAGER
-	timermgr = NULL;
+	set_timermgr(NULL);
 #endif
 }
 
@@ -1040,7 +1062,7 @@ isc__timermgr_nextevent(isc_timermgr_t *manager0, isc_time_t *when) {
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = timermgr;
+		manager = get_timermgr();
 #endif
 	if (manager == NULL || manager->nscheduled == 0)
 		return (ISC_R_NOTFOUND);
@@ -1055,7 +1077,7 @@ isc__timermgr_dispatch(isc_timermgr_t *manager0) {
 
 #ifdef USE_SHARED_MANAGER
 	if (manager == NULL)
-		manager = timermgr;
+		manager = get_timermgr();
 #endif
 	if (manager == NULL)
 		return;
@@ -1079,7 +1101,7 @@ isc_timer_api_reset_state(void) {
 	 * This allows dig/host/nslookup to be called multiple times
 	 * in the same thread without stale manager pointers.
 	 */
-	timermgr = NULL;
+	set_timermgr(NULL);
 }
 #else
 void
