@@ -1,19 +1,22 @@
-// swift-tools-version:5.3
+// swift-tools-version: 5.9
 
 import PackageDescription
 
 let package = Package(
     name: "network_ios",
-    products: [
-        .library(name: "network_ios", targets: ["network_ios"])
+    platforms: [
+        .iOS(.v14),
+        .macCatalyst(.v14),
+        .visionOS(.v1),
     ],
-    dependencies: [
+    products: [
+        .library(name: "network_ios", targets: ["network_ios"]),
     ],
     targets: [
         .binaryTarget(
             name: "network_ios",
-            url: "https://github.com/holzschu/network_ios/releases/download/v0.2/network_ios.xcframework.zip",
-            checksum: "89a465b32e8aed3fcbab0691d8cb9abeecc54ec6f872181dad97bb105b72430a"
-        )
+            url: "https://github.com/kitknox/network_ios-rootshell/releases/download/v0.4.0/network_ios.xcframework.zip",
+            checksum: "206f9d9e47499b5b2ba9362c1ff1ce1fc02b12feb3e539139c2a3f99a1c5f6de"
+        ),
     ]
 )
