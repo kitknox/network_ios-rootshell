@@ -115,6 +115,7 @@ __unused static const char copyright[] =
 #include <regex.h>
 
 #include "ifconfig.h"
+#include "../ios_thread_getopt.h"
 
 /*
  * Since "struct ifreq" is composed of various union members, callers

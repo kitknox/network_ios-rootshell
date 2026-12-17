@@ -18,6 +18,7 @@
 #include "ios_error.h"
 
 #include "host2ip.h"
+#include "../ios_thread_getopt.h"
 
 #define UDPBUFFERSIZE 65536
 #define TCPBUFFERSIZE (UDPBUFFERSIZE + 2) /* UDP packet + 2 (length field) */

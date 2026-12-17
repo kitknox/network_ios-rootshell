@@ -59,6 +59,7 @@ __FBSDID("$FreeBSD: head/usr.bin/whois/whois.c 300678 2016-05-25 13:09:06Z fanf 
 #include <fcntl.h>
 #include <errno.h>
 #include "ios_error.h"
+#include "ios_thread_getopt.h"
 
 #ifdef __APPLE__
 #ifndef SOCK_NONBLOCK

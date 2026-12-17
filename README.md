@@ -14,22 +14,22 @@ framework contains entry points for `ping`, `ping6`, `nc`, `dig`, `host`,
 
 ## Supported platforms
 
-- iOS 14 or later (arm64 device and arm64 simulator)
-- Mac Catalyst 14 or later (arm64 and x86_64)
-- visionOS 1 or later (arm64 device and arm64 simulator)
+- iOS 18 or later (arm64 device and arm64 simulator)
+- Mac Catalyst 18 or later (arm64 and x86_64)
+- visionOS 26 or later (arm64 device and arm64 simulator)
 
 The framework links `ios_system.framework` at runtime. Consumers must also link
 and embed a compatible ios_system build.
 
 ## Swift Package Manager
 
-Add this repository with an exact dependency on `0.4.0`, then link the
+Add this repository with an exact dependency on `0.4.1`, then link the
 `network_ios` product:
 
 ```swift
 .package(
     url: "https://github.com/kitknox/network_ios-rootshell.git",
-    exact: "0.4.0"
+    exact: "0.4.1"
 )
 ```
 
