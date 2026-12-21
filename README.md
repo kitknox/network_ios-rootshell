@@ -23,13 +23,13 @@ and embed a compatible ios_system build.
 
 ## Swift Package Manager
 
-Add this repository with an exact dependency on `0.4.1`, then link the
+Add this repository with an exact dependency on `0.4.2`, then link the
 `network_ios` product:
 
 ```swift
 .package(
     url: "https://github.com/kitknox/network_ios-rootshell.git",
-    exact: "0.4.1"
+    exact: "0.4.2"
 )
 ```
 

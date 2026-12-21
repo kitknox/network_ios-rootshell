@@ -56,6 +56,7 @@ __FBSDID("$FreeBSD: src/contrib/telnet/telnet/main.c,v 1.20 2005/01/09 10:24:45 
 #include <libtelnet/encrypt.h>
 #endif
 #include "ios_error.h"
+#include "../../ios_thread_getopt.h"
 
 /* These values need to be the same as defined in libtelnet/kerberos5.c */
 /* Either define them in both places, or put in some common header file. */

@@ -16,6 +16,7 @@
 #include <unistd.h>
 // iOS changes:
 #include "ios_error.h"
+#include "ios_thread_getopt.h"
 
 namespace
 {

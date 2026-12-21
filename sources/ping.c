@@ -126,6 +126,7 @@ __unused static const char copyright[] =
 #include <ifaddrs.h>
 #include <getopt.h>
 #include <pthread.h>
+#include "../ios_thread_getopt.h"
 
 #define	INADDR_LEN	((int)sizeof(in_addr_t))
 #define	TIMEVAL_LEN	((int)sizeof(struct tv32))

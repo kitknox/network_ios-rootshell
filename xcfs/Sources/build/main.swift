@@ -82,6 +82,18 @@ for scheme in schemes {
         print("xcodebuild -create-xcframework \(frameworkArgs) -output \(scheme).xcframework")
         try sh("xcodebuild -create-xcframework \(frameworkArgs) -output \(scheme).xcframework")
 
+        // ios_system's getopt updates thread-local state only.
+        try sh("""
+            set -e
+            for binary in \(scheme).xcframework/*/\(scheme).framework/\(scheme); do
+                imports=$(xcrun nm -arch all -u "$binary")
+                if echo "$imports" | grep -E '^_opt(arg|ind|err|opt|reset)$'; then
+                    echo "error: $binary imports global getopt state. Include ios_thread_getopt.h" >&2
+                    exit 1
+                fi
+            done
+            """)
+
         // Zip and generate checksum
         let zip = "\(scheme).xcframework.zip"
         try sh("zip --symlinks -r \(zip) \(scheme).xcframework")

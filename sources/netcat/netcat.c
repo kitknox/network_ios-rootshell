@@ -76,6 +76,7 @@
 #include "netinet_tcp.h"
 #include "sys_event.h"
 #include <uuid/uuid.h>
+#include "../../ios_thread_getopt.h"
 
 static int str2sotc(const char *);
 static int str2netservicetype(const char *);
@@ -595,7 +596,7 @@ netcat_main(int argc, char *argv[])
 	}
 
 	if (uuid_optarg != NULL) {
-        if (uuid_parse(pid_optarg, uuid)) {
+        if (uuid_parse(uuid_optarg, uuid)) {
 			errx(1, "invalid uuid value");
         }
 	}

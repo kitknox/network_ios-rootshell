@@ -180,6 +180,7 @@ __unused static const char copyright[] =
 #endif
 
 #include "md5.h"
+#include "../../ios_thread_getopt.h"
 
 struct tv32 {
 	u_int32_t tv32_sec;
